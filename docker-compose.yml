@@ -20,6 +20,8 @@ x-agent: &agent
   environment: &agent-env
     FPV_TELEMETRY_DIR: /app/data/telemetry
     FPV_IMAGE_DIGEST: ${FPV_IMAGE_DIGEST:-unknown}
+    # Side-channel ablations (fpv.telemetry): pad every body to a multiple of N bytes; 0 = off.
+    FPV_PAD_BYTES: ${FPV_PAD_BYTES:-0}
   volumes:
     - ./data/telemetry:/app/data/telemetry
     - ./src:/app/src:ro
@@ -84,6 +86,10 @@ services:
   matcher:
     <<: *agent
     command: ["python", "-m", "fpv.agents.serve", "matcher"]
+    environment:
+      <<: *agent-env
+      # Constant-time ablation: hold each match response until this many ms after the request; 0 = off.
+      FPV_MIN_LATENCY_MS: ${FPV_MATCHER_MIN_LATENCY_MS:-0}
 
   controller:
     <<: *agent

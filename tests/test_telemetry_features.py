@@ -110,3 +110,34 @@ def test_cv_auc_separates_and_does_not_on_noise():
     y = [i % 2 for i in range(80)]
     assert F.cv_auc(rows, y, ["t1__x"]) > 0.95
     assert abs(F.cv_auc(rows, y, ["t1__noise"]) - 0.5) < 0.25
+
+
+def test_ablation_report_finds_a_size_leak_and_not_after_padding(tmp_path):
+    pytest.importorskip("sklearn")
+    import csv
+
+    def rows(pad: bool):
+        out = []
+        for i in range(120):
+            arm = ("A", "B", "C", "C'")[i % 4]
+            leak = 900 if arm in ("A", "C") else 800  # the outcome-dependent response size
+            out.append({"control_mode": "controller", "arm": arm, "subject": i // 4,
+                        "t1__ctrl_req_bytes": 8192, "t1__ctrl_resp_bytes": 8192 if pad else leak,
+                        "t1__match_req_bytes_sum": 8192, "t1__match_resp_bytes_sum": 8192,
+                        "t1__match_latency_ms_sum": 10.0 + i % 3, "t2__hops": 6})
+        return out
+
+    paths = []
+    for name, pad in (("raw", False), ("pad", True)):
+        p = tmp_path / f"{name}.csv"
+        with open(p, "w", newline="") as fh:
+            w = csv.DictWriter(fh, fieldnames=list(rows(pad)[0]))
+            w.writeheader()
+            w.writerows(rows(pad))
+        paths.append((name, p))
+    md = F.ablation_report(paths)
+    raw, pad = md.split("## raw")[1].split("## pad")
+    line = lambda sec: next(x for x in sec.splitlines() if x.startswith("| ctrl_resp_bytes |"))
+    assert line(raw).split("|")[2].strip() == "1.000 / 1.000"  # A vs B separable by response size
+    assert line(pad).split("|")[2].strip() == "0.500 / 0.500"  # constant after padding
+    assert "pipeline_version" in md and "distinct `t1__ctrl_resp_bytes` values: 1" in pad

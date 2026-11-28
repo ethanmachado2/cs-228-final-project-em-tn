@@ -248,6 +248,8 @@ data/quality_reports/eval/test/*
 data/quality_reports/eval/test/cs_abee4830796d/*
 !data/quality_reports/eval/test/cs_abee4830796d/det.png
 !data/quality_reports/eval/test/cs_abee4830796d/summary.md
+# Side-channel ablation report (aggregate AUCs only; its per-trial inputs stay in data/labels/)
+!data/quality_reports/side_channel/
 
 # Kaggle API credentials
 kaggle.json

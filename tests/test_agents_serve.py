@@ -158,6 +158,20 @@ def test_task_store_forgets_the_oldest_tasks():
     assert asyncio.run(go()) == [False, False, True, True, True]
 
 
+def test_padding_and_min_latency_shape_the_wire(tmp_path, conf, monkeypatch):
+    monkeypatch.setenv("FPV_PAD_BYTES", "4096")
+    monkeypatch.setenv("FPV_MIN_LATENCY_MS", "150")
+    fake = FakeQuality()
+    _, client, sw, cw = setup(tmp_path, conf, fake)
+    state, out = result_payload(call(client, codec.encode_image(IMG), skill="assess_quality"))
+    assert state == "TASK_STATE_COMPLETED" and codec.decode_quality(out) == fake.assess_quality(IMG)
+    wire_req, wire_resp = client.recording.bodies[1]
+    assert len(wire_req) % 4096 == 0 and len(wire_resp) % 4096 == 0
+    s, c = records(sw)[1], records(cw)[1]
+    assert (s["req_bytes"], s["resp_bytes"]) == (c["req_bytes"], c["resp_bytes"]) == (len(wire_req), len(wire_resp))
+    assert s["latency_ms"] >= 150 and s["final_state"] == "TASK_STATE_COMPLETED"
+
+
 def test_capture_off_changes_nothing(tmp_path, conf):
     fake = FakeQuality()
     app = serve.build_app("quality", serve.stage_handlers("quality", conf, fake), writer=None, url=URL)

@@ -10,10 +10,16 @@ orchestrator image uses it without the pipeline toolchain.
 
 Environment: `FPV_TELEMETRY_DIR` (default `data/telemetry`), `FPV_TELEMETRY` (`off` disables),
 `FPV_IMAGE_DIGEST` (recorded on every hop).
+
+Side-channel mitigations (ablations; both off by default, and capture still records the wire):
+- `FPV_PAD_BYTES=N` pads every HTTP body this process sends (client requests, server responses)
+  with trailing spaces to the next multiple of N bytes. JSON parsers ignore trailing whitespace.
+- `FPV_MIN_LATENCY_MS=M` holds each server response until M ms after the request arrived.
 """
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import binascii
 import hashlib
@@ -87,6 +93,15 @@ class TelemetryWriter:
             fn()
         except Exception as exc:  # noqa: BLE001 - capture must never affect the pipeline (Req 5.5)
             print(f"telemetry: {type(exc).__name__}: {exc}", file=sys.stderr)
+
+
+def _env_int(name: str) -> int:
+    return int(os.environ.get(name) or 0)
+
+
+def pad(body: bytes, n: int) -> bytes:
+    """`body` plus trailing spaces up to the next multiple of `n` (unchanged when n is 0)."""
+    return body + b" " * (-len(body) % n) if n > 0 else body
 
 
 def writer_from_env(role: str) -> TelemetryWriter | None:
@@ -203,15 +218,18 @@ class TelemetryMiddleware:
 
     def __init__(self, app: Any, writer: TelemetryWriter | None, agent: str) -> None:
         self.app, self.writer, self.agent = app, writer, agent
+        self.pad, self.min_ns = _env_int("FPV_PAD_BYTES"), _env_int("FPV_MIN_LATENCY_MS") * 1_000_000
+        self.shaping = self.pad > 0 or self.min_ns > 0
 
     async def __call__(self, scope: dict[str, Any], receive: Callable, send: Callable) -> None:
-        if scope["type"] != "http" or self.writer is None or scope.get("path") == "/healthz":
+        if scope["type"] != "http" or scope.get("path") == "/healthz" or (self.writer is None and not self.shaping):
             await self.app(scope, receive, send)
             return
         t_wall, t0 = utc_now(), time.monotonic_ns()
         req_chunks: list[bytes] = []
         resp_chunks: list[bytes] = []
         status: list[int] = []
+        start: list[dict[str, Any]] = []  # shaping: the response start, held until the body is complete
 
         async def recv() -> dict[str, Any]:
             message = await receive()
@@ -222,8 +240,23 @@ class TelemetryMiddleware:
         async def snd(message: dict[str, Any]) -> None:
             if message["type"] == "http.response.start":
                 status.append(message["status"])
+                if self.shaping:
+                    start.append(message)
+                    return
             elif message["type"] == "http.response.body":
                 resp_chunks.append(message.get("body", b""))
+                if self.shaping:
+                    if message.get("more_body"):
+                        return
+                    body = pad(b"".join(resp_chunks), self.pad)
+                    resp_chunks[:] = [body]
+                    delay = (t0 + self.min_ns - time.monotonic_ns()) / 1e9
+                    if delay > 0:
+                        await asyncio.sleep(delay)
+                    headers = [(k, v) for k, v in start[0].get("headers", []) if k.lower() != b"content-length"]
+                    await send({**start[0], "headers": [*headers, (b"content-length", str(len(body)).encode())]})
+                    await send({"type": "http.response.body", "body": body})
+                    return
             await send(message)
 
         try:
@@ -232,10 +265,11 @@ class TelemetryMiddleware:
             t1 = time.monotonic_ns()
             headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers", [])}
             writer = self.writer
-            writer.safe(lambda: writer.write(hop_record(
-                writer, side="server", agent=self.agent, peer=headers.get(AGENT_HEADER), method=scope["method"],
-                path=scope["path"], status=status[0] if status else None, t_wall=t_wall, t0=t0, t1=t1,
-                req=b"".join(req_chunks), resp=b"".join(resp_chunks))))
+            if writer is not None:
+                writer.safe(lambda: writer.write(hop_record(
+                    writer, side="server", agent=self.agent, peer=headers.get(AGENT_HEADER), method=scope["method"],
+                    path=scope["path"], status=status[0] if status else None, t_wall=t_wall, t0=t0, t1=t1,
+                    req=b"".join(req_chunks), resp=b"".join(resp_chunks))))
 
 
 # --------------------------------------------------------------------------- client side
@@ -246,11 +280,18 @@ def capturing_transport(writer: TelemetryWriter | None, agent: str, peer: str, i
     import httpx
 
     inner = inner or httpx.AsyncHTTPTransport()
+    pad_bytes = _env_int("FPV_PAD_BYTES")
 
     class CapturingTransport(httpx.AsyncBaseTransport):
         async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
             request.headers[AGENT_HEADER] = agent
             req = await request.aread()
+            if pad_bytes and req:
+                req = pad(req, pad_bytes)
+                headers = request.headers.copy()
+                headers.pop("content-length", None)  # httpx sets it again from the padded content
+                request = httpx.Request(request.method, request.url, headers=headers, content=req,
+                                        extensions=request.extensions)
             t_wall, t0 = utc_now(), time.monotonic_ns()
             resp = await inner.handle_async_request(request)
             body = await resp.aread()
