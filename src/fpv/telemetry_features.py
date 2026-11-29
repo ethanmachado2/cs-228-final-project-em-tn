@@ -37,7 +37,7 @@ SKILLS = ("assess_quality", "preprocess", "quality_after", "extract", "adapt", "
 MAX_ATTEMPTS = 3
 TIERS = ("t1", "t2", "t3", "oracle")
 STATES = ("TASK_STATE_COMPLETED", "TASK_STATE_INPUT_REQUIRED", "TASK_STATE_REJECTED", "TASK_STATE_FAILED")
-LABEL_COLUMNS = ("arm", "genuine", "alteration", "difficulty", "subject", "split", "label_warmup")
+LABEL_COLUMNS = ("arm", "genuine", "alteration", "difficulty", "subject", "split", "seed", "label_warmup")
 
 
 def read_hops(telemetry: Path) -> list[dict[str, Any]]:
@@ -204,18 +204,51 @@ def _num(v: Any) -> float:
     return float(v)
 
 
-def cv_auc(rows: Sequence[dict[str, Any]], y: Sequence[int], cols: Sequence[str], seed: int = 0) -> float:
-    """Subject-grouped stratified 5-fold CV ROC AUC of an L1 logistic regression on `cols`."""
-    import numpy as np
+CLASSIFIERS = ("logistic", "gradient_boosting")
+
+
+def logistic_estimator(seed: int = 0) -> Any:
+    """SimpleImputer(median, keep_empty_features) -> StandardScaler -> L1 LogisticRegression."""
     from sklearn.impute import SimpleImputer
     from sklearn.linear_model import LogisticRegression
-    from sklearn.metrics import roc_auc_score
-    from sklearn.model_selection import StratifiedGroupKFold
     from sklearn.pipeline import make_pipeline
     from sklearn.preprocessing import StandardScaler
 
-    X = np.array([[_num(r[c]) for c in cols] for r in rows], dtype=float)
-    X[:, np.all(np.isnan(X), axis=0)] = 0.0  # all-missing columns carry nothing
+    return make_pipeline(SimpleImputer(strategy="median", keep_empty_features=True), StandardScaler(),
+                         LogisticRegression(l1_ratio=1.0, solver="liblinear", C=1.0, random_state=seed))
+
+
+def gb_estimator(seed: int = 0) -> Any:
+    from sklearn.ensemble import HistGradientBoostingClassifier
+
+    return HistGradientBoostingClassifier(random_state=seed)
+
+
+def row_vector(row: dict[str, Any], cols: Sequence[str], classifier: str) -> list[float]:
+    """[_num(row[c]) ...]; gradient_boosting: NaN -> -1.0. Used at train and at serve."""
+    if classifier not in CLASSIFIERS:
+        raise ValueError(f"unknown classifier {classifier!r}")
+    v = [_num(row[c]) for c in cols]
+    return [-1.0 if math.isnan(x) else x for x in v] if classifier == "gradient_boosting" else v
+
+
+def design_matrix(rows: Sequence[dict[str, Any]], cols: Sequence[str], classifier: str) -> Any:
+    """Stack row_vector; logistic only: then zero columns that are all-NaN over `rows` (fit-time rule)."""
+    import numpy as np
+
+    X = np.array([row_vector(r, cols, classifier) for r in rows], dtype=float).reshape(len(rows), len(cols))
+    if classifier == "logistic":
+        X[:, np.all(np.isnan(X), axis=0)] = 0.0  # all-missing columns carry nothing
+    return X
+
+
+def cv_auc(rows: Sequence[dict[str, Any]], y: Sequence[int], cols: Sequence[str], seed: int = 0) -> float:
+    """Subject-grouped stratified 5-fold CV ROC AUC of an L1 logistic regression on `cols`."""
+    import numpy as np
+    from sklearn.metrics import roc_auc_score
+    from sklearn.model_selection import StratifiedGroupKFold
+
+    X = design_matrix(rows, cols, "logistic")
     y_arr, groups = np.asarray(y), np.array([str(r.get("subject")) for r in rows])
     folds = min(5, int(np.bincount(y_arr).min()))
     if folds < 2:
@@ -224,9 +257,7 @@ def cv_auc(rows: Sequence[dict[str, Any]], y: Sequence[int], cols: Sequence[str]
     for train, test in StratifiedGroupKFold(n_splits=folds, shuffle=True, random_state=seed).split(X, y_arr, groups):
         if len(set(y_arr[train])) < 2:
             return math.nan
-        model = make_pipeline(SimpleImputer(strategy="median", keep_empty_features=True), StandardScaler(),
-                              LogisticRegression(l1_ratio=1.0, solver="liblinear", C=1.0, random_state=seed))
-        model.fit(X[train], y_arr[train])
+        model = logistic_estimator(seed).fit(X[train], y_arr[train])
         scores[test] = model.predict_proba(X[test])[:, 1]
     return float(roc_auc_score(y_arr, scores))
 
@@ -253,18 +284,17 @@ def negative_control(rows: Sequence[dict[str, Any]], seed: int = 0) -> dict[str,
 def gb_auc(rows: Sequence[dict[str, Any]], y: Sequence[int], cols: Sequence[str], seed: int = 0) -> float:
     """Like `cv_auc`, with HistGradientBoosting (default settings, missing values as -1)."""
     import numpy as np
-    from sklearn.ensemble import HistGradientBoostingClassifier
     from sklearn.metrics import roc_auc_score
     from sklearn.model_selection import StratifiedGroupKFold
 
-    X = np.nan_to_num(np.array([[_num(r[c]) for c in cols] for r in rows], dtype=float), nan=-1.0)
+    X = design_matrix(rows, cols, "gradient_boosting")
     y_arr, groups = np.asarray(y), np.array([str(r.get("subject")) for r in rows])
     folds = min(5, int(np.bincount(y_arr).min()))
     if folds < 2:
         return math.nan
     scores = np.zeros(len(rows))
     for train, test in StratifiedGroupKFold(n_splits=folds, shuffle=True, random_state=seed).split(X, y_arr, groups):
-        model = HistGradientBoostingClassifier(random_state=seed).fit(X[train], y_arr[train])
+        model = gb_estimator(seed).fit(X[train], y_arr[train])
         scores[test] = model.predict_proba(X[test])[:, 1]
     return float(roc_auc_score(y_arr, scores))
 

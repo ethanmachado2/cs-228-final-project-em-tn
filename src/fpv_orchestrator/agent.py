@@ -17,11 +17,12 @@ Guardrails (callbacks, not the prompt):
 
 Environment: `FPV_MODEL_ID` (default gemini-3.8-flash), `GOOGLE_GENAI_USE_ENTERPRISE` /
 `GOOGLE_GENAI_USE_VERTEXAI`, `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION` (ADC credentials),
-`FPV_CONTROLLER_URL`, `FPV_ORCHESTRATOR_UPLOADS`, `FPV_TELEMETRY_DIR`.
+`FPV_CONTROLLER_URL`, `FPV_OBSERVER_URL`, `FPV_ORCHESTRATOR_UPLOADS`, `FPV_TELEMETRY_DIR`.
 """
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import os
 import re
@@ -35,11 +36,14 @@ from google.genai import types
 
 from fpv.agents import codec
 from fpv.agents.client import A2AClient, result_payload
+from fpv.agents.observer import OBSERVER_UNAVAILABLE, ObserverUnavailable, classify
+from fpv.observer import validate_classifiers, validate_tiers
 from fpv.telemetry import writer_from_env
 from fpv.types import Identity
 
 MODEL_ID = os.environ.get("FPV_MODEL_ID", "gemini-3.8-flash")
 CONTROLLER_URL = os.environ.get("FPV_CONTROLLER_URL", "http://controller:8080/")
+OBSERVER_URL = os.environ.get("FPV_OBSERVER_URL") or "http://observer:8080/"
 UPLOADS = Path(os.environ.get("FPV_ORCHESTRATOR_UPLOADS", "data/orchestrator/uploads"))
 WRITER = writer_from_env("orchestrator")
 CONTROL_MODE = "llm_routed"
@@ -50,6 +54,7 @@ YES = re.compile(r"^\s*(y|yes|yep|yeah|correct|confirm(ed)?|that'?s (right|corre
 
 # state keys
 PENDING, CONFIRMED, CTL_TASK, LAST = "pending_claim", "confirmed_claim", "controller_task", "last_result"
+OBS = "last_observer_report"
 T_MODEL = "temp:model_t0"
 
 
@@ -82,7 +87,9 @@ def confirm_claim(user_id: int, hand: str, finger: str, tool_context: Any) -> di
                         "continue."}
 
 
-async def _present(skill: str, sample_ref: str, user_id: int, hand: str, finger: str, tool_context: Any) -> dict:
+async def _present(skill: str, sample_ref: str, user_id: int, hand: str, finger: str,
+                   tool_context: Any) -> tuple[dict, str]:
+    """Send one presentation to the controller: `(tool response, controller task ID)`."""
     data = (UPLOADS / sample_ref).read_bytes()
     payload = codec.Payload({"user_id": int(user_id), "hand": hand, "finger": finger}, {"": (data, codec.SAMPLE)})
     cont = tool_context.state.get(CTL_TASK) or {}
@@ -113,7 +120,7 @@ async def _present(skill: str, sample_ref: str, user_id: int, hand: str, finger:
     out = {"status": status, "message": message, "next_step": nxt}
     if d.get("score") is not None:
         out.update(score=d["score"], threshold=d.get("threshold"))
-    return out
+    return out, task.id
 
 
 async def enroll(sample_ref: str, user_id: int, hand: str, finger: str, tool_context: Any) -> dict[str, Any]:
@@ -125,10 +132,12 @@ async def enroll(sample_ref: str, user_id: int, hand: str, finger: str, tool_con
         hand: Confirmed hand.
         finger: Confirmed finger.
     """
-    return await _present("enroll", sample_ref, user_id, hand, finger, tool_context)
+    return (await _present("enroll", sample_ref, user_id, hand, finger, tool_context))[0]
 
 
-async def verify(sample_ref: str, user_id: int, hand: str, finger: str, tool_context: Any) -> dict[str, Any]:
+async def verify(sample_ref: str, user_id: int, hand: str, finger: str, tool_context: Any,
+                 observer: bool = False, observer_tiers: list[str] | None = None,
+                 observer_classifiers: list[str] | None = None) -> dict[str, Any]:
     """Verify the uploaded fingerprint against the confirmed claimed identity.
 
     Args:
@@ -136,8 +145,28 @@ async def verify(sample_ref: str, user_id: int, hand: str, finger: str, tool_con
         user_id: Confirmed user ID.
         hand: Confirmed hand.
         finger: Confirmed finger.
+        observer: True only if the user asked for observer inference on this attempt.
+        observer_tiers: Telemetry tiers for the observer, from t1, t2, t3 (for example ["t1", "t2"]).
+        observer_classifiers: Observer classifiers, from logistic, gradient_boosting. Default ["logistic"].
     """
-    return await _present("verify", sample_ref, user_id, hand, finger, tool_context)
+    # the observer arguments never reach _present, so the controller message is the same (Req 7.3)
+    out, task_id = await _present("verify", sample_ref, user_id, hand, finger, tool_context)
+    if observer:
+        out["observer"] = await _observe(task_id, list(observer_tiers or []),
+                                         list(observer_classifiers or ["logistic"]))
+    return out
+
+
+async def _observe(task_id: str, tiers: list[str], classifiers: list[str]) -> dict[str, Any]:
+    """Observer_Report: the Classification, or `{error_code, error}` (Req 7.7-7.9)."""
+    request = {"task_id": task_id, "tiers": [t.lower() for t in tiers], "classifiers": classifiers}
+    try:  # classify() runs its own event loop, so it gets a thread
+        state, data = await asyncio.to_thread(classify, OBSERVER_URL, request)
+    except ObserverUnavailable as exc:
+        return {"error_code": OBSERVER_UNAVAILABLE, "error": str(exc)}
+    if state != "TASK_STATE_COMPLETED":
+        return {"error_code": data.get("error_code") or state, "error": data.get("error") or state}
+    return data
 
 
 # --------------------------------------------------------------------------- callbacks
@@ -185,6 +214,16 @@ def before_tool(tool: Any, args: dict[str, Any], tool_context: Any) -> dict[str,
             return _block(tool.name, args, "sample_ref does not match an uploaded image; ask the user to upload one")
         if tool_context.state.get(CONFIRMED) != claim:
             return _block(tool.name, args, "the claim is not confirmed; call confirm_claim and wait for the user's yes")
+        if tool.name == "verify" and args.get("observer"):
+            if args.get("observer_classifiers") is None:  # only an omitted list defaults; [] is blocked
+                args["observer_classifiers"] = ["logistic"]
+            err = validate_tiers(args.get("observer_tiers"))
+            if err:
+                return _block(tool.name, args, f"{err}; ask the user for valid observer tiers (t1, t2, t3)")
+            err = validate_classifiers(args["observer_classifiers"])
+            if err:
+                return _block(tool.name, args,
+                              f"{err}; ask the user for valid observer classifiers (logistic, gradient_boosting)")
         args.update(claim)
     return None
 
@@ -198,7 +237,17 @@ def _block(tool: str, args: dict[str, Any], reason: str) -> dict[str, Any]:
 def after_tool(tool: Any, args: dict[str, Any], tool_context: Any, tool_response: dict[str, Any]) -> None:
     if tool.name in ("enroll", "verify") and isinstance(tool_response, dict) and tool_response.get("status") != "blocked":
         tool_context.state[LAST] = {"status": tool_response.get("status"), "message": tool_response.get("message")}
+        tool_context.state[OBS] = tool_response.get("observer")
     return None
+
+
+def observer_sentence(report: dict[str, Any]) -> str:
+    """The Observer_Report as one labeled sentence (Req 7.10, 7.11)."""
+    if report.get("error_code"):
+        return f"Observer's prediction: unavailable ({report['error_code']}: {report.get('error', '')})."
+    preds = "; ".join(f"{p['classifier']} predicts {p['prediction']} (p_genuine {float(p['p_genuine']):.3f}, "
+                      f"CV AUC {p.get('cv_auc')})" for p in report.get("predictions", []))
+    return f"Observer's prediction: {preds}."
 
 
 # shortcut: English keyword regexes, so paraphrases or negations they miss slip through or get replaced;
@@ -238,11 +287,12 @@ def after_model(callback_context: Any, llm_response: Any) -> LlmResponse | None:
     text = "".join(p.text for p in parts if p.text)
     if calls or not last or not text or llm_response.partial:
         return None
-    state[LAST] = None
+    report, state[LAST], state[OBS] = state.get(OBS), None, None
     if not contradicts(text, str(last["status"])):
         return None
     _event("guardrail", type="response_substituted", status=last["status"], reply=text[:500])
-    return LlmResponse(content=types.Content(role="model", parts=[types.Part(text=str(last["message"]))]))
+    sub = str(last["message"]) + (" " + observer_sentence(report) if report else "")
+    return LlmResponse(content=types.Content(role="model", parts=[types.Part(text=sub)]))
 
 
 INSTRUCTION = """You are the front desk of a fingerprint enrollment and verification system.
@@ -258,6 +308,15 @@ You do not judge fingerprints yourself. The pipeline decides; you report its res
    (for example "Match", "No match", "Enrollment successful"). If next_step asks for a new image,
    ask the user to upload another fingerprint for the same claim, then call the same tool again
    with the new sample_ref (no new confirmation is needed).
+6. Only when the user's message asks for observer inference on a verification (for example
+   "verify with observer, tiers T1+T2, classifier logistic and gradient boosting"), call verify with
+   observer=true, observer_tiers taken from that message (for example ["t1", "t2"]) and
+   observer_classifiers taken from it (logistic and/or gradient_boosting; leave it out for logistic only).
+   Otherwise leave observer false. The observer never changes the pipeline's result.
+7. When the verify response has an "observer" key, first report the pipeline result as in step 5, then
+   in a separate sentence starting "Observer's prediction:" name, for each entry of observer.predictions,
+   the classifier, its prediction, p_genuine to three decimals and its cv_auc. If observer has an
+   error_code instead, say the observer's prediction is unavailable and give the error_code.
 Never invent a result, a score or a decision."""
 
 root_agent = Agent(

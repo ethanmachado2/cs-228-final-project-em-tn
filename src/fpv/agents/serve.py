@@ -70,6 +70,9 @@ AGENTS: dict[str, AgentSpec] = {s.name: s for s in (
               {"adapt": "Map minutiae to the original sample's .xyt frame"}),
     AgentSpec("matcher", "NBIS Bozorth3 matcher",
               {"match": "Bozorth3 score of a probe .xyt against a gallery .xyt"}),
+    AgentSpec("observer", "Genuine vs impostor inference from a verify Run's A2A telemetry (no LLM)",
+              {"classify_attempt": "Classify a Controller verify task from its telemetry with the requested "
+                                   "tiers and classifiers"}),
 )}
 
 
@@ -139,6 +142,58 @@ def stage_handlers(name: str, conf: PipelineConfig, stages: Any = None) -> dict[
     table = {"assess_quality": assess_quality, "quality_after": quality_after, "preprocess": preprocess,
              "extract": extract, "adapt": adapt, "match": match}
     return {skill: table[skill] for skill in AGENTS[name].skills}
+
+
+def _fail(code: codec.ErrorCode, msg: str, **extra: Any) -> Outcome:
+    return Outcome("failed", codec.Payload({"error_type": code.name, "error": msg, "error_code": str(code), **extra}),
+                   as_artifact=False)
+
+
+def observer_handlers(bundles: dict[Any, Any], telemetry: Path, *, deadline_s: float = 10.0) -> dict[str, Handler]:
+    """`classify_attempt` over `bundles` (filled by the startup loader) and the Telemetry_Store (Req 5)."""
+    from fpv import observer as obs
+
+    def classify_attempt(p: codec.Payload, meta: dict[str, Any]) -> Outcome:
+        err = obs.validate_request(p.data)
+        if err or p.files:
+            raise codec.InvalidInput(err or "classify_attempt takes a data part only")
+        d = p.data
+        name = obs.tier_set_name(d["tiers"])
+        # models first, so a missing bundle does not wait out the telemetry deadline (Req 5.7)
+        for clf in d["classifiers"]:
+            if (clf, name) not in bundles:
+                mid = obs.model_id(clf, d["tiers"], obs.FEATURE_SET_VERSION)
+                return _fail(codec.ErrorCode.MODEL_UNAVAILABLE, f"model {mid} is not loaded", model_id=mid)
+        run = obs.read_run(telemetry, d["task_id"], deadline_s=deadline_s)
+        if run is None:
+            return _fail(codec.ErrorCode.TELEMETRY_NOT_FOUND,
+                         f"no verify Run for task {d['task_id']} in {telemetry} after {deadline_s:g} s")
+        try:
+            out = obs.classify_run(*run, telemetry / "blobs", bundles, d["tiers"], d["classifiers"])
+        except obs.ModelUnavailable as exc:
+            return _fail(codec.ErrorCode.MODEL_UNAVAILABLE, str(exc), model_id=exc.model_id)
+        return completed(codec.Payload(out))
+
+    return {"classify_attempt": classify_attempt}
+
+
+def observer_lifespan(bundles: dict[Any, Any], root: Path, health: Health) -> Any:
+    """Load every Model_Bundle off the event loop, then flip `health` ready (Req 5.10, 6.4)."""
+    from fpv.observer import load_bundles
+
+    async def load() -> None:
+        try:
+            bundles.update(await asyncio.to_thread(load_bundles, root))
+        finally:
+            health.ready = True  # with no bundles the agent still serves, answering model_unavailable
+
+    @contextlib.asynccontextmanager
+    async def lifespan(app: Any) -> Any:
+        task = asyncio.create_task(load())
+        yield
+        task.cancel()
+
+    return lifespan
 
 
 # --------------------------------------------------------------------------- executor
@@ -335,8 +390,14 @@ def build_app(name: str, handlers: dict[str, Handler], *, writer: TelemetryWrite
 def make_app(name: str, conf: PipelineConfig | None = None, port: int = PORT) -> Any:
     from fpv import config as cfgmod
 
-    conf = conf or cfgmod.load(os.environ.get("FPV_CONFIG"))
     writer = writer_from_env(name)
+    if name == "observer":  # reads data/telemetry and data/models only; no pipeline config, LLM or peer client
+        bundles: dict[Any, Any] = {}
+        health = Health()
+        telemetry = Path(os.environ.get("FPV_TELEMETRY_DIR", "data/telemetry"))
+        return build_app(name, observer_handlers(bundles, telemetry), writer=writer, health=health,
+                         lifespan=observer_lifespan(bundles, Path("data/models/observer"), health))
+    conf = conf or cfgmod.load(os.environ.get("FPV_CONFIG"))
     if name == "controller":  # no models to load; the harness flags its first trials as warm-up instead
         from fpv.agents.controller import controller_handlers
 

@@ -667,7 +667,7 @@ def cmd_evaluate_a2a(args: argparse.Namespace, conf: cfgmod.PipelineConfig, out:
                                args.subjects)
     out(f"a2a: {len(plan.enrollments)} enrollments, {len(plan.trials)} trials "
         f"({', '.join(f'{a} {sum(t.arm == a for t in plan.trials)}' for a in arms.ARMS)}), seed {seed}")
-    counts = arms.run_a2a(conf, plan, labels_path=args.labels, out=out)
+    counts = arms.run_a2a(conf, plan, labels_path=args.labels, out=out, continue_rejected=args.continue_rejected)
     for line in arms.summary_lines(counts):
         out(line)
     return EXIT_OK
@@ -810,6 +810,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="llm_routed: the orchestrator's ADK server")
     p.add_argument("--labels", type=Path, default=Path("data/labels/labels.jsonl"),
                    help="a2a: label file to append to (default data/labels/labels.jsonl)")
+    p.add_argument("--continue-rejected", action="store_true",
+                   help="a2a: re-send the same probe on the same task while the controller ends it input-required "
+                        "(up to max_presentations); llm_routed ignores it")
     p.set_defaults(func=cmd_evaluate)
 
     p = sub.add_parser("calibrate", help="choose thresholds from train + validation scores; writes the calibration "

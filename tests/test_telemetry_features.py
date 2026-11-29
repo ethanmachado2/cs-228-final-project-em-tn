@@ -93,11 +93,24 @@ def test_labels_join_last_and_drop_warmup_and_enrollments(telemetry, tmp_path):
     labels = tmp_path / "labels.jsonl"
     labels.write_text("\n".join(json.dumps(x) for x in (
         {"trial_id": "tr1", "arm": "C", "genuine": True, "alteration": "CR", "difficulty": "Easy", "subject": 1,
-         "split": "train", "warmup": False},
+         "split": "train", "seed": 43, "warmup": False},
         {"trial_id": "e1", "arm": "enroll", "warmup": True})) + "\n")
     rows = F.join_labels(F.reduce(telemetry), F.read_labels(labels))
-    assert len(rows) == 2 and all(r["arm"] == "C" and r["label_warmup"] is False for r in rows)
+    assert len(rows) == 2 and all(r["arm"] == "C" and r["label_warmup"] is False and r["seed"] == 43 for r in rows)
     assert list(rows[0])[-len(F.LABEL_COLUMNS):] == list(F.LABEL_COLUMNS)
+    assert not any(c.startswith(f"{t}__") for t in F.TIERS for c in F.LABEL_COLUMNS)  # seed is not a feature
+def test_row_vector_and_design_matrix_missing_value_rules():
+    import math
+    rows = [{"a": "1.5", "b": "", "c": None}, {"a": "", "b": "", "c": "2"}]
+    cols = ["a", "b", "c"]
+    assert F.row_vector(rows[0], cols, "gradient_boosting") == [1.5, -1.0, -1.0]
+    lr = F.row_vector(rows[0], cols, "logistic")
+    assert lr[0] == 1.5 and math.isnan(lr[1]) and math.isnan(lr[2])
+    X = F.design_matrix(rows, cols, "logistic")  # all-NaN column b -> 0.0, sparse NaNs kept
+    assert X[:, 1].tolist() == [0.0, 0.0] and math.isnan(X[1, 0]) and math.isnan(X[0, 2])
+    assert F.design_matrix(rows, cols, "gradient_boosting").tolist() == [[1.5, -1.0, -1.0], [-1.0, -1.0, 2.0]]
+    with pytest.raises(ValueError):
+        F.row_vector(rows[0], cols, "svm")
 
 
 def test_cv_auc_separates_and_does_not_on_noise():

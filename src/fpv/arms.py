@@ -105,8 +105,11 @@ def label_record(trial_id: str, t: ArmTrial, plan: ArmPlan, warmup: bool) -> dic
 
 def run_a2a(conf: PipelineConfig, plan: ArmPlan, *, labels_path: Path, url: str | None = None,
             warmup: int = DEFAULT_WARMUP, control_mode: str = "controller",
-            out: Callable[[str], None] = print, client: Any = None) -> Counter:
-    """Enroll, then send every trial to the controller agent; returns (arm, status) counts."""
+            out: Callable[[str], None] = print, client: Any = None, continue_rejected: bool = False) -> Counter:
+    """Enroll, then send every trial to the controller agent; returns (arm, status) counts.
+
+    `continue_rejected` re-sends the same probe on the same task while it ends `input-required` (Req 9.9).
+    """
     from fpv.agents.client import A2AClient, result_payload
     from fpv.agents.controller import sample_payload
     from fpv.agents.serve import agent_url
@@ -120,7 +123,15 @@ def run_a2a(conf: PipelineConfig, plan: ArmPlan, *, labels_path: Path, url: str 
 
     async def send(skill: str, key: str, claim: Identity, **meta: Any) -> tuple[str, dict[str, Any]]:
         p = sample_payload((raw / key).read_bytes(), claim.user_id, claim.hand.value, claim.finger.value)
-        state, payload = result_payload(await client.call(p, {"skill": skill, "control_mode": control_mode, **meta}))
+        m = {"skill": skill, "control_mode": control_mode, **meta}
+        task = await client.call(p, m)
+        state, payload = result_payload(task)
+        n = 1
+        # shortcut: bounded by max_presentations in case the controller's in-memory counter was reset mid-task; the controller itself ends the task rejected at that limit.
+        while continue_rejected and state == "TASK_STATE_INPUT_REQUIRED" and n < conf.max_presentations:
+            task = await client.call(p, m, task_id=task.id, context_id=task.context_id)
+            state, payload = result_payload(task)
+            n += 1
         return state, payload.data
 
     async def go() -> None:

@@ -42,6 +42,9 @@ class ErrorCode(StrEnum):
     INSUFFICIENT_MINUTIAE = "insufficient_minutiae"
     BOZORTH3_TOOL_ERROR = "bozorth3_tool_error"
     STAGE_ERROR = "stage_error"
+    MODEL_UNAVAILABLE = "model_unavailable"
+    TELEMETRY_NOT_FOUND = "telemetry_not_found"
+    OBSERVER_UNAVAILABLE = "observer_unavailable"
 
 
 class InvalidInput(ValueError):
