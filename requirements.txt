@@ -1,6 +1,8 @@
-kaggle
-six  # kaggle 2.2.5 imports six but doesn't declare it as a dependency
-numpy
-pandas
-opencv-contrib-python-headless
-matplotlib
+# Pinned to the versions that produced data/quality_reports/data_quality.csv and EDA/results
+# (unpinned, the Real-image statistics in EDA/results drifted slightly between Oct and Nov 2026).
+kaggle==2.2.5
+six==1.17.0  # kaggle 2.2.5 imports six but doesn't declare it as a dependency
+numpy==2.5.4
+pandas==3.1.1
+opencv-contrib-python-headless==5.0.0.93
+matplotlib==3.11.2

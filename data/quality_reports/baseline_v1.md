@@ -1,9 +1,9 @@
 # Phase 1 baseline (v1): test split
 
-- config: `configs/pipeline.v1.frozen.yaml`, config_set_id `cs_abee4830796d` (frozen: True), calibrated from `cs_64b26a53f92a` train + validation on 2026-10-25T18:50:15+00:00
+- config: `configs/pipeline.v1.frozen.yaml`, config_set_id `cs_abee4830796d` (frozen: True), calibrated from `cs_64b26a53f92a` train + validation on 2026-11-29T03:44:35+00:00
 - thresholds: bozorth3_match 43 (primary operating point, target FMR 0.01), nfiq2_min 5, minutiae_min 12
-- pipeline_version: `0.1.0+g61e588a.dirty`; seed 42, impostors per probe 5, 90 subjects
-- evaluation outputs: `data/quality_reports/eval/test/cs_abee4830796d/` (scores.csv, enrollments.csv, summary.md, det.png); guard record `data/quality_reports/test_report_cs_abee4830796d.json`
+- pipeline_version: `0.1.0+geb89523`; seed 42, impostors per probe 5, 90 subjects
+- evaluation outputs: `data/quality_reports/eval/test/cs_abee4830796d/` (scores.csv, enrollments.csv, summary.md, det.png); guard record `data/quality_reports/test_report_cs_abee4830796d.json`; **run forced with --force (override recorded in the report)**
 
 ## Overall
 

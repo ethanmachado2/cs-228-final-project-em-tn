@@ -6,7 +6,7 @@
 #   R1  FPV_PAD_BYTES=8192                                (every HTTP body padded to 8 KiB blocks)
 #   R2  FPV_PAD_BYTES=8192 FPV_MATCHER_MIN_LATENCY_MS=1000 (plus a 1 s floor on matcher responses)
 # Then exports one features CSV per condition and writes the tracked report
-# data/quality_reports/side_channel/ablation_report.md. Takes about 2.3 h. Run from the repo root.
+# data/quality_reports/side_channel/ablation_report.md. Takes about 2.6 h. Run from the repo root.
 set -euo pipefail
 
 # Provenance: results must come from committed code, and the image must be stamped with that commit

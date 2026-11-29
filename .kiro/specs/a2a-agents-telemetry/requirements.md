@@ -17,9 +17,9 @@ The system has these parts:
 - **Telemetry capture**: server-side ASGI middleware in every agent, plus a client-side httpx hook in every A2A client. It writes append-only JSONL and a blob store.
 - **Feature reducer**: turns telemetry into one feature row per run, grouped by threat tier.
 
-Out of scope here (a later spec): the trust-model training and analysis (mutual information with a permutation null, conditional-on-decision analysis, dose-response, cross-day replication), the learned generator (arm D), input byte padding, a live auditor view and `orchestrator_vision=on`.
+Out of scope here (a later spec): the trust-model training and analysis (mutual information with a permutation null, conditional-on-decision analysis, dose-response, cross-day replication), the learned generator (arm D), a live auditor view and `orchestrator_vision=on`. Padding and a constant-time matcher are covered only as opt-in ablations (Requirement 11).
 
-**Security posture.** The system is open and assumed secure. A2A payloads are unobfuscated, and telemetry may contain the raw biometric sample. Agents run on one laptop. Only the orchestrator has outbound network access, and no fingerprint pixels are sent to Vertex AI.
+**Security posture.** The system is open and assumed secure. A2A payloads are unobfuscated by default (Requirement 11 adds opt-in padding for ablations), and telemetry may contain the raw biometric sample. Agents run on one laptop. Only the orchestrator has outbound network access, and no fingerprint pixels are sent to Vertex AI.
 
 ## Glossary
 
@@ -213,3 +213,17 @@ Out of scope here (a later spec): the trust-model training and analysis (mutual 
 10.2 THE SYSTEM SHALL record token counts per trial.
 
 10.3 THE SYSTEM SHALL let the reducer process `controller` and `llm_routed` runs together, with `control_mode` as a column.
+
+### Requirement 11: Side-channel mitigation ablations
+
+**User Story:** As a researcher, I want to switch on body padding and a constant-time matcher and re-run the same trials, so that I can measure how much of the observer's AUC each mitigation removes.
+
+#### Acceptance Criteria
+
+11.1 WHEN `FPV_PAD_BYTES=N` (N > 0) is set THE SYSTEM SHALL pad every HTTP request and response body an agent or the harness sends to a multiple of N bytes with trailing whitespace, without changing any pipeline result.
+
+11.2 WHEN `FPV_MIN_LATENCY_MS=M` (M > 0) is set on an agent THE SYSTEM SHALL send no response earlier than M ms after its request arrived. Compose SHALL set it only on the matcher, from `FPV_MATCHER_MIN_LATENCY_MS`.
+
+11.3 THE SYSTEM SHALL record the shaped sizes and latencies in telemetry, and SHALL leave both settings off by default.
+
+11.4 THE SYSTEM SHALL provide a committed script that runs the same trial plan under each condition, and a committed command that writes a tracked report of LR and gradient-boosting AUC per feature group and contrast, stamped with `pipeline_version` and the sha256 of its inputs.

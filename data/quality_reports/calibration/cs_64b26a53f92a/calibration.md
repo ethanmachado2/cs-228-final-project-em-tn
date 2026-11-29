@@ -1,7 +1,7 @@
 # Calibration of `cs_64b26a53f92a`
 
 - source config: `configs/pipeline.v1.yaml` (config_set_id `cs_64b26a53f92a`); evaluated with nfiq2_min 5, minutiae_min 12, bozorth3_match 40
-- inputs (train and validation only, Req 14.1): `data/quality_reports/eval/train/cs_64b26a53f92a/scores.csv` (205938 trials, 4180 enrollments, sha256 89fc60ae6019); `data/quality_reports/eval/validation/cs_64b26a53f92a/scores.csv` (44268 trials, 898 enrollments, sha256 07425e8ac704)
+- inputs (train and validation only, Req 14.1): `data/quality_reports/eval/train/cs_64b26a53f92a/scores.csv` (205938 trials, 4180 enrollments, sha256 d3344012e6d1); `data/quality_reports/eval/validation/cs_64b26a53f92a/scores.csv` (44268 trials, 898 enrollments, sha256 346fb704f970)
 - completed comparisons: 41158 genuine, 204744 impostor; score medians genuine 210, impostor 12; impostor p99 42, p99.9 59, max 105
 
 ## Operating points (Req 14.2, 14.3)

@@ -74,8 +74,8 @@ paths:
   db: data/db/fpv.sqlite
   reports: data/quality_reports
 provenance:
-  calibrated_at: '2026-10-25T18:50:15+00:00'
-  pipeline_version: 0.1.0+g61e588a.dirty
+  calibrated_at: '2026-11-29T03:44:35+00:00'
+  pipeline_version: 0.1.0+geb89523
   source_config: configs/pipeline.v1.yaml
   source_config_set_id: cs_64b26a53f92a
   source_runs:
@@ -84,15 +84,15 @@ provenance:
     trials: 205938
     enrollments: 4180
     sha256:
-      scores.csv: 89fc60ae60198cbe81e4d1b81ec1aed066c82f4b3f58d5ffdc72c03f42e52fad
-      enrollments.csv: 9f6bbb41bde45501fdeb245157532989d009da7c4a11813ed796007dce570e2f
+      scores.csv: d3344012e6d16ddc971d97d930967b8a7ccdd59ff0564832df0a2c4af2dbf3b1
+      enrollments.csv: bc3c7dbee138e32be953159b2be3ca335646cb196cbbae31c2833d1e7ed21682
   - split: validation
     dir: data/quality_reports/eval/validation/cs_64b26a53f92a
     trials: 44268
     enrollments: 898
     sha256:
-      scores.csv: 07425e8ac7046fe06e4170ea67e0bda79c53186f0c00482ffd590469eae9387e
-      enrollments.csv: a68ff611caecdedd07c1d0b25c781a08ffdc678968c44001f1df359faac989cb
+      scores.csv: 346fb704f970b11b265662078a7a33c0adf884f3e3bc177b857418956261fe73
+      enrollments.csv: 5f9a539b20be83b527130688ccad967cfbe52f7056172a201a71d4081d271c29
   calibration_report: data/quality_reports/calibration/cs_64b26a53f92a/calibration.md
   operating_points:
   - target_fmr: 0.001

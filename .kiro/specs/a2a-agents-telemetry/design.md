@@ -126,15 +126,16 @@ This module converts between the phase 1 dataclasses and A2A parts (`a2a.types.P
 
 ### `fpv.telemetry`
 
-- `TelemetryWriter(dir, role)`: a thread-safe append-only JSONL writer, `data/telemetry/<role>.jsonl`, plus a blob store `blobs/<sha256>` written with create-exclusive semantics (dedupe across processes).
+- `TelemetryWriter(dir, role)`: a thread-safe append-only JSONL writer, `data/telemetry/<role>.jsonl`, plus a blob store `blobs/<sha256>` (content-addressed; written to a temp file and moved into place with `os.replace`, so concurrent writers of one blob are safe).
 - `TelemetryMiddleware`: a pure ASGI middleware. It buffers the request body and response body, records monotonic ns at request receipt and after the last response byte, and records the HTTP status. For POSTs to the JSON-RPC route it parses both bodies.
 - Client hook: an `httpx.AsyncClient` transport wrapper (`CapturingTransport`). It records the request bytes as sent and the response bytes as received, with monotonic ns around `handle_async_request`. A transport wrapper sees the exact bytes and timing, which `event_hooks` cannot provide for response bodies without consuming the stream.
+- Shaping for the side-channel ablations (Req 11), both off by default: `FPV_PAD_BYTES=N` pads every body the process sends (server responses in the middleware, client requests in the transport) with trailing spaces to a multiple of N. `FPV_MIN_LATENCY_MS=M` holds the server response until M ms after the request arrived. The middleware buffers the response start until the body is complete and rewrites `content-length`. Records keep the shaped sizes and latency, which is what an observer sees.
 - Hop record (`schema_version: 1`):
 
 ```json
-{"schema_version": 1, "side": "server|client", "role": "quality", "agent": "quality", "peer": "controller",
+{"schema_version": 1, "kind": "hop", "side": "server|client", "role": "quality", "agent": "quality", "peer": "controller",
  "t_wall": "...Z", "t_start_ns": 0, "t_end_ns": 0, "latency_ms": 0.0,
- "http_method": "POST", "path": "/", "http_status": 200, "rpc_method": "SendMessage",
+ "http_method": "POST", "path": "/", "http_status": 200, "rpc_method": "SendMessage", "rpc_error": null,
  "skill": "preprocess", "task_id": "...", "context_id": "...", "parent_task_id": "...",
  "trial_id": "...", "control_mode": "controller", "warmup": false, "image_digest": "sha256:...",
  "final_state": "TASK_STATE_COMPLETED", "state_history": ["TASK_STATE_SUBMITTED", "..."],
@@ -173,20 +174,21 @@ This module converts between the phase 1 dataclasses and A2A parts (`a2a.types.P
 
 ### Reducer (`fpv.telemetry_features`)
 
-- Reads all JSONL files and keeps server-side records (plus client-side latency for the same hop, joined by task ID).
+- Reads all JSONL files and keeps server-side `SendMessage` records. Client-side records are not used.
 - Groups stage hops by `parent_task_id` = the controller task ID, and maps the controller task to `run_id` from its response body.
 
 | Group | Columns |
 |---|---|
-| T1 | total run latency; per-skill latency sum, max and count; request and response bytes per skill; total bytes |
-| T2 | hop count; preprocess count (attempts); state path of the controller task; failed or rejected hops; skill bigram counts |
+| T1 | run latency; controller request and response bytes; summed stage request bytes, response bytes and latency; mean gap between hops; per-skill latency sum and max, request and response bytes |
+| T2 | hop count; per-skill hop counts (preprocess count = attempts); one-hot final state of the controller task; presentation number; failed or rejected hops; skill bigram counts |
 | T3 | `quality_before`; per-attempt `quality_after`; raw and adapted minutiae counts; enhanced PNG bytes |
 | oracle | match score, decision, status |
 | covariates | input bytes, width, height |
-| keys | `run_id`, `trial_id`, `control_mode`, `operation`, `feature_set_version` |
+| keys | `run_id`, `trial_id`, `task_id`, `control_mode`, `operation`, `t_wall`, `feature_set_version` |
 
 - `export --labels data/labels/labels.jsonl --out features.csv` joins labels on `trial_id`.
-- `negative-control` fits `LogisticRegression(l1_ratio=1, solver="liblinear")` with stratified 5-fold CV AUC per tier, on C vs B and on randomly split arm A.
+- `negative-control` fits `LogisticRegression(l1_ratio=1, solver="liblinear")` with subject-grouped stratified CV AUC (`StratifiedGroupKFold`, 5 folds or fewer if a class is small) per tier, on C vs B and on randomly split arm A.
+- `ablation --condition NAME FEATURES_CSV ... --out report.md` (Req 11) writes, per condition, wire-shape checks (distinct byte counts, matcher latency percentiles) and LR / HistGradientBoosting AUC for the feature groups in `feature_groups` and the contrasts A vs B, C vs C', C vs B and randomly split A. The report records `pipeline_version` and the sha256 of each input CSV.
 
 ## Data Models
 

@@ -29,8 +29,8 @@ Each task leaves its tests passing and its demo working before the next starts. 
   - _Requirements: 4.1-4.7, 5.6, 5.7_
 
 - [x] 5. Always-on compose setup
-  - Compose: `a2a` (`internal: true`) and `egress` networks; healthchecks; `restart: unless-stopped`; `depends_on: service_healthy`; startup warm-up flagged `warmup: true`; image digest in every record; a `harness` service under `profiles: [harness]`, the only one that mounts `data/labels`. Gitignore `data/telemetry`, `data/labels` and `data/uploads`. Document the commands and query recipes in `README.md` and `src/fpv/README.md`.
-  - Tests: a stage container cannot reach the internet; a restarted agent returns healthy; warm-up records are flagged.
+  - Compose: `a2a` (`internal: true`) and `egress` networks; healthchecks; `restart: unless-stopped`; `depends_on: service_healthy`; startup warm-up flagged `warmup: true`; image digest in every record; a `harness` service under `profiles: [harness]`, the only one that mounts `data/labels`. Gitignore `data/telemetry`, `data/labels` and `data/uploads`. Document the commands and query recipes in `src/fpv/README.md` (linked from `README.md`).
+  - Tests: a stage container cannot reach the internet; warm-up records are flagged (`tests/test_agents_live.py`). Recovery after a restart is checked by the demo below, not by an automated test.
   - Demo: `docker compose up -d`, all services healthy in `docker compose ps`, and a verify works before and after `docker compose restart preprocess`.
   - _Requirements: 5.8, 6.1-6.7_
 
@@ -57,3 +57,9 @@ Each task leaves its tests passing and its demo working before the next starts. 
   - Tests: a scripted conversation reaches each terminal status; cost is recorded.
   - Demo: the reducer over combined data, comparing `controller` and `llm_routed` telemetry for the same trials.
   - _Requirements: 10.1-10.3_
+
+- [x] 10. Side-channel mitigation ablations
+  - `FPV_PAD_BYTES` and `FPV_MIN_LATENCY_MS` in `src/fpv/telemetry.py` (middleware and transport), compose wiring (`FPV_MATCHER_MIN_LATENCY_MS` on the matcher only), `python -m fpv.telemetry_features ablation`, and `scripts/side_channel_ablations.sh`.
+  - Tests: a shaped call completes, every body on the wire is a multiple of the pad size, recorded sizes equal wire sizes, the latency floor holds (`tests/test_agents_serve.py`); the ablation report finds a size leak and loses it after padding (`tests/test_telemetry_features.py`).
+  - Demo: `scripts/side_channel_ablations.sh` writes `data/quality_reports/side_channel/ablation_report.md`.
+  - _Requirements: 11.1-11.4_
