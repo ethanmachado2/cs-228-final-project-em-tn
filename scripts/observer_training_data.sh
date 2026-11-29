@@ -39,9 +39,9 @@ cond() {  # name pad_bytes matcher_min_ms
     ev --backend a2a --split train --seed "$s" --per-arm 300 --continue-rejected --labels "$O/$1_train_s$s.jsonl"
   done
   ev --backend a2a --split validation --seed 42 --per-arm 300 --continue-rejected --labels "$O/$1_validation_s42.jsonl"
-  ev --backend llm_routed --per-arm "$LLM_PER_ARM" --labels "$L/ablation_$1.jsonl"
+  ev --backend llm_routed --split train --per-arm "$LLM_PER_ARM" --labels "$L/ablation_$1.jsonl"
   mv "$L/llm_routed.jsonl" "$O/$1_train_s42.llm_routed.jsonl"
-  ev --backend llm_routed --per-arm "$LLM_PER_ARM" --labels "$O/$1_validation_s42.jsonl"
+  ev --backend llm_routed --split validation --per-arm "$LLM_PER_ARM" --labels "$O/$1_validation_s42.jsonl"
   mv "$O/llm_routed.jsonl" "$O/$1_validation_s42.llm_routed.jsonl"
   echo "== $1 done $(date -u +%FT%TZ)"
 }

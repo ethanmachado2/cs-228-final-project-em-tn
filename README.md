@@ -19,6 +19,12 @@ Always-on A2A stage agents, telemetry capture, labeled trial arms, the feature r
 
 Spec: [.kiro/specs/a2a-agents-telemetry/](.kiro/specs/a2a-agents-telemetry/) ([requirements](.kiro/specs/a2a-agents-telemetry/requirements.md), [design](.kiro/specs/a2a-agents-telemetry/design.md), [tasks](.kiro/specs/a2a-agents-telemetry/tasks.md)). `.kiro/specs/multi-agent-trust-telemetry/` is the earlier, superseded design.
 
+## Phase 3: Observer agent
+
+A side-channel classifier agent that predicts genuine vs impostor from a run's telemetry. Prerequisites (venv, Docker images, Gemini credentials), training data generation, training and use: [docs/observer_training.md](docs/observer_training.md).
+
+Spec: [.kiro/specs/observer-agent/](.kiro/specs/observer-agent/) ([requirements](.kiro/specs/observer-agent/requirements.md), [design](.kiro/specs/observer-agent/design.md), [tasks](.kiro/specs/observer-agent/tasks.md)).
+
 ## Results
 
 Every result is a generated report under [data/quality_reports/](data/quality_reports/), written by committed code and stamped with the `pipeline_version` (commit) that produced it:
