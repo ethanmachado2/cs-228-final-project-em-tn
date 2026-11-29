@@ -54,7 +54,8 @@ docker compose run --rm fpv fpv doctor             # every check should say OK
 - The build downloads NBIS 5.0.0 and NFIQ 2 2.3.0 from their official sources and checks pinned
   SHA-256 digests. Python packages come from `requirements-pipeline.lock` (hash-pinned).
 - `GIT_COMMIT` becomes the `pipeline_version` recorded on every run, template and report. It is
-  the image's last layer, so rebuilding after a commit takes seconds. Then refresh
+  set in the image's last layers, so rebuilding after a commit takes about 5 minutes instead of
+  a full build. Then refresh
   `FPV_IMAGE_DIGEST` in `.env` (section 8).
 - The container has no network access. `data/raw` and `data/processed` are mounted read-only.
   `src/`, `tests/`, `configs/` and `scripts/` are bind-mounted, so code edits don't need a rebuild.
