@@ -82,7 +82,24 @@ docker compose restart observer                                             # lo
 ```
 
 Each bundle is `data/models/observer/fs1/<classifier>/<tier_set>/model.joblib` plus `manifest.json`
-(CV AUC, holdout AUC per group, control-mode shift). `data/models/` is gitignored.
+(CV AUC, holdout AUC per group, control-mode shift). The bundles in the repo are the ones the
+results below come from.
+
+Settings (`src/fpv/telemetry_features.py`, scikit-learn 1.9.1, model seed 0 from `--seed`):
+- `logistic`: median `SimpleImputer` (`keep_empty_features=True`), `StandardScaler`, then L1
+  `LogisticRegression` (`solver="liblinear"`, `C=1.0`).
+- `gradient_boosting`: `HistGradientBoostingClassifier` with default hyperparameters; missing
+  values are encoded as -1.
+- Evaluation: CV AUC is subject-grouped stratified 5-fold CV (`StratifiedGroupKFold`, shuffled
+  with the model seed) on the whole pool. Holdout AUC fits on the train split and scores the
+  validation split. No hyperparameters were tuned.
+- Training data seeds: 42 (train, reused from the ablations), 43 and 44 (train), 42 (validation).
+
+Write the AUC table and plot from the saved manifests (host venv; the harness mounts
+`data/quality_reports/` read-only):
+```bash
+PYTHONPATH=src python -m fpv.observer report   # data/quality_reports/observer/{report.md,auc.png}
+```
 
 ## 6. Use the observer
 

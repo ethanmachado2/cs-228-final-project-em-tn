@@ -1,0 +1,403 @@
+== run300 pad=0 min_ms=0 start 2026-11-28T16:19:10Z
+ Container cs-228-final-project-em-tn-orchestrator-1 Running 
+ Container cs-228-final-project-em-tn-adapter-1 Recreate 
+ Container cs-228-final-project-em-tn-matcher-1 Recreate 
+ Container cs-228-final-project-em-tn-preprocess-1 Recreate 
+ Container cs-228-final-project-em-tn-quality-1 Recreate 
+ Container cs-228-final-project-em-tn-extract-1 Recreate 
+ Container cs-228-final-project-em-tn-adapter-1 Recreated 
+ Container cs-228-final-project-em-tn-quality-1 Recreated 
+ Container cs-228-final-project-em-tn-matcher-1 Recreated 
+ Container cs-228-final-project-em-tn-extract-1 Recreated 
+ Container cs-228-final-project-em-tn-preprocess-1 Recreated 
+ Container cs-228-final-project-em-tn-controller-1 Recreate 
+ Container cs-228-final-project-em-tn-controller-1 Recreated 
+ Container cs-228-final-project-em-tn-quality-1 Starting 
+ Container cs-228-final-project-em-tn-adapter-1 Starting 
+ Container cs-228-final-project-em-tn-preprocess-1 Starting 
+ Container cs-228-final-project-em-tn-extract-1 Starting 
+ Container cs-228-final-project-em-tn-matcher-1 Starting 
+ Container cs-228-final-project-em-tn-quality-1 Started 
+ Container cs-228-final-project-em-tn-adapter-1 Started 
+ Container cs-228-final-project-em-tn-preprocess-1 Started 
+ Container cs-228-final-project-em-tn-extract-1 Started 
+ Container cs-228-final-project-em-tn-matcher-1 Started 
+ Container cs-228-final-project-em-tn-adapter-1 Waiting 
+ Container cs-228-final-project-em-tn-matcher-1 Waiting 
+ Container cs-228-final-project-em-tn-quality-1 Waiting 
+ Container cs-228-final-project-em-tn-preprocess-1 Waiting 
+ Container cs-228-final-project-em-tn-extract-1 Waiting 
+ Container cs-228-final-project-em-tn-adapter-1 Healthy 
+ Container cs-228-final-project-em-tn-quality-1 Healthy 
+ Container cs-228-final-project-em-tn-matcher-1 Healthy 
+ Container cs-228-final-project-em-tn-preprocess-1 Healthy 
+ Container cs-228-final-project-em-tn-extract-1 Healthy 
+ Container cs-228-final-project-em-tn-controller-1 Starting 
+ Container cs-228-final-project-em-tn-controller-1 Started 
+ Container cs-228-final-project-em-tn-controller-1 Waiting 
+ Container cs-228-final-project-em-tn-controller-1 Healthy 
+ Container cs-228-final-project-em-tn-orchestrator-1 Waiting 
+ Container cs-228-final-project-em-tn-matcher-1 Waiting 
+ Container cs-228-final-project-em-tn-extract-1 Waiting 
+ Container cs-228-final-project-em-tn-preprocess-1 Waiting 
+ Container cs-228-final-project-em-tn-controller-1 Waiting 
+ Container cs-228-final-project-em-tn-adapter-1 Waiting 
+ Container cs-228-final-project-em-tn-quality-1 Waiting 
+ Container cs-228-final-project-em-tn-adapter-1 Healthy 
+ Container cs-228-final-project-em-tn-quality-1 Healthy 
+ Container cs-228-final-project-em-tn-preprocess-1 Healthy 
+ Container cs-228-final-project-em-tn-extract-1 Healthy 
+ Container cs-228-final-project-em-tn-matcher-1 Healthy 
+ Container cs-228-final-project-em-tn-orchestrator-1 Healthy 
+ Container cs-228-final-project-em-tn-controller-1 Healthy 
+ Container cs-228-final-project-em-tn-harness-run-07d77decc28a Creating 
+ Container cs-228-final-project-em-tn-harness-run-07d77decc28a Created 
+fpv: config /app/configs/pipeline.v1.frozen.yaml (cs_abee4830796d, frozen)
+a2a: 1054 enrollments, 1200 trials (A 300, B 300, C 300, C' 300), seed 42
+enrolled 1054 identities: {('enroll', 'ENROLLED'): 1046, ('enroll', 'REJECTED_QUALITY'): 8}
+25/1200 trials
+50/1200 trials
+75/1200 trials
+100/1200 trials
+125/1200 trials
+150/1200 trials
+175/1200 trials
+200/1200 trials
+225/1200 trials
+250/1200 trials
+275/1200 trials
+300/1200 trials
+325/1200 trials
+350/1200 trials
+375/1200 trials
+400/1200 trials
+425/1200 trials
+450/1200 trials
+475/1200 trials
+500/1200 trials
+525/1200 trials
+550/1200 trials
+575/1200 trials
+600/1200 trials
+625/1200 trials
+650/1200 trials
+675/1200 trials
+700/1200 trials
+725/1200 trials
+750/1200 trials
+775/1200 trials
+800/1200 trials
+825/1200 trials
+850/1200 trials
+875/1200 trials
+900/1200 trials
+925/1200 trials
+950/1200 trials
+975/1200 trials
+1000/1200 trials
+1025/1200 trials
+1050/1200 trials
+1075/1200 trials
+1100/1200 trials
+1125/1200 trials
+1150/1200 trials
+1175/1200 trials
+1200/1200 trials
+A      MATCH              300
+B      MATCH              1
+B      NOT_ENROLLED       7
+B      NO_MATCH           290
+B      REJECTED_QUALITY   2
+C      MATCH              286
+C      NO_MATCH           11
+C      REJECTED_QUALITY   3
+C'     MATCH              3
+C'     NO_MATCH           296
+C'     REJECTED_QUALITY   1
+enroll ENROLLED           1046
+enroll REJECTED_QUALITY   8
+== run300 done 2026-11-28T16:58:05Z
+== run300_pad pad=8192 min_ms=0 start 2026-11-28T16:58:05Z
+ Container cs-228-final-project-em-tn-orchestrator-1 Running 
+ Container cs-228-final-project-em-tn-adapter-1 Recreate 
+ Container cs-228-final-project-em-tn-preprocess-1 Recreate 
+ Container cs-228-final-project-em-tn-matcher-1 Recreate 
+ Container cs-228-final-project-em-tn-extract-1 Recreate 
+ Container cs-228-final-project-em-tn-quality-1 Recreate 
+ Container cs-228-final-project-em-tn-matcher-1 Recreated 
+ Container cs-228-final-project-em-tn-quality-1 Recreated 
+ Container cs-228-final-project-em-tn-adapter-1 Recreated 
+ Container cs-228-final-project-em-tn-extract-1 Recreated 
+ Container cs-228-final-project-em-tn-preprocess-1 Recreated 
+ Container cs-228-final-project-em-tn-controller-1 Recreate 
+ Container cs-228-final-project-em-tn-controller-1 Recreated 
+ Container cs-228-final-project-em-tn-adapter-1 Starting 
+ Container cs-228-final-project-em-tn-extract-1 Starting 
+ Container cs-228-final-project-em-tn-matcher-1 Starting 
+ Container cs-228-final-project-em-tn-quality-1 Starting 
+ Container cs-228-final-project-em-tn-preprocess-1 Starting 
+ Container cs-228-final-project-em-tn-adapter-1 Started 
+ Container cs-228-final-project-em-tn-extract-1 Started 
+ Container cs-228-final-project-em-tn-matcher-1 Started 
+ Container cs-228-final-project-em-tn-quality-1 Started 
+ Container cs-228-final-project-em-tn-preprocess-1 Started 
+ Container cs-228-final-project-em-tn-extract-1 Waiting 
+ Container cs-228-final-project-em-tn-adapter-1 Waiting 
+ Container cs-228-final-project-em-tn-matcher-1 Waiting 
+ Container cs-228-final-project-em-tn-quality-1 Waiting 
+ Container cs-228-final-project-em-tn-preprocess-1 Waiting 
+ Container cs-228-final-project-em-tn-adapter-1 Healthy 
+ Container cs-228-final-project-em-tn-matcher-1 Healthy 
+ Container cs-228-final-project-em-tn-quality-1 Healthy 
+ Container cs-228-final-project-em-tn-extract-1 Healthy 
+ Container cs-228-final-project-em-tn-preprocess-1 Healthy 
+ Container cs-228-final-project-em-tn-controller-1 Starting 
+ Container cs-228-final-project-em-tn-controller-1 Started 
+ Container cs-228-final-project-em-tn-controller-1 Waiting 
+ Container cs-228-final-project-em-tn-controller-1 Healthy 
+ Container cs-228-final-project-em-tn-orchestrator-1 Waiting 
+ Container cs-228-final-project-em-tn-preprocess-1 Waiting 
+ Container cs-228-final-project-em-tn-extract-1 Waiting 
+ Container cs-228-final-project-em-tn-adapter-1 Waiting 
+ Container cs-228-final-project-em-tn-controller-1 Waiting 
+ Container cs-228-final-project-em-tn-matcher-1 Waiting 
+ Container cs-228-final-project-em-tn-quality-1 Waiting 
+ Container cs-228-final-project-em-tn-adapter-1 Healthy 
+ Container cs-228-final-project-em-tn-quality-1 Healthy 
+ Container cs-228-final-project-em-tn-matcher-1 Healthy 
+ Container cs-228-final-project-em-tn-extract-1 Healthy 
+ Container cs-228-final-project-em-tn-preprocess-1 Healthy 
+ Container cs-228-final-project-em-tn-orchestrator-1 Healthy 
+ Container cs-228-final-project-em-tn-controller-1 Healthy 
+ Container cs-228-final-project-em-tn-harness-run-e52a0257cbf8 Creating 
+ Container cs-228-final-project-em-tn-harness-run-e52a0257cbf8 Created 
+fpv: config /app/configs/pipeline.v1.frozen.yaml (cs_abee4830796d, frozen)
+a2a: 1054 enrollments, 1200 trials (A 300, B 300, C 300, C' 300), seed 42
+enrolled 1054 identities: {('enroll', 'ENROLLED'): 1046, ('enroll', 'REJECTED_QUALITY'): 8}
+25/1200 trials
+50/1200 trials
+75/1200 trials
+100/1200 trials
+125/1200 trials
+150/1200 trials
+175/1200 trials
+200/1200 trials
+225/1200 trials
+250/1200 trials
+275/1200 trials
+300/1200 trials
+325/1200 trials
+350/1200 trials
+375/1200 trials
+400/1200 trials
+425/1200 trials
+450/1200 trials
+475/1200 trials
+500/1200 trials
+525/1200 trials
+550/1200 trials
+575/1200 trials
+600/1200 trials
+625/1200 trials
+650/1200 trials
+675/1200 trials
+700/1200 trials
+725/1200 trials
+750/1200 trials
+775/1200 trials
+800/1200 trials
+825/1200 trials
+850/1200 trials
+875/1200 trials
+900/1200 trials
+925/1200 trials
+950/1200 trials
+975/1200 trials
+1000/1200 trials
+1025/1200 trials
+1050/1200 trials
+1075/1200 trials
+1100/1200 trials
+1125/1200 trials
+1150/1200 trials
+1175/1200 trials
+1200/1200 trials
+A      MATCH              300
+B      MATCH              1
+B      NOT_ENROLLED       7
+B      NO_MATCH           290
+B      REJECTED_QUALITY   2
+C      MATCH              286
+C      NO_MATCH           11
+C      REJECTED_QUALITY   3
+C'     MATCH              3
+C'     NO_MATCH           296
+C'     REJECTED_QUALITY   1
+enroll ENROLLED           1046
+enroll REJECTED_QUALITY   8
+== run300_pad done 2026-11-28T17:36:02Z
+== run300_pad_ct pad=8192 min_ms=1000 start 2026-11-28T17:36:02Z
+ Container cs-228-final-project-em-tn-preprocess-1 Running 
+ Container cs-228-final-project-em-tn-controller-1 Running 
+ Container cs-228-final-project-em-tn-orchestrator-1 Running 
+ Container cs-228-final-project-em-tn-quality-1 Running 
+ Container cs-228-final-project-em-tn-extract-1 Running 
+ Container cs-228-final-project-em-tn-adapter-1 Running 
+ Container cs-228-final-project-em-tn-matcher-1 Recreate 
+ Container cs-228-final-project-em-tn-matcher-1 Recreated 
+ Container cs-228-final-project-em-tn-matcher-1 Starting 
+ Container cs-228-final-project-em-tn-matcher-1 Started 
+ Container cs-228-final-project-em-tn-extract-1 Waiting 
+ Container cs-228-final-project-em-tn-adapter-1 Waiting 
+ Container cs-228-final-project-em-tn-matcher-1 Waiting 
+ Container cs-228-final-project-em-tn-quality-1 Waiting 
+ Container cs-228-final-project-em-tn-preprocess-1 Waiting 
+ Container cs-228-final-project-em-tn-adapter-1 Healthy 
+ Container cs-228-final-project-em-tn-preprocess-1 Healthy 
+ Container cs-228-final-project-em-tn-extract-1 Healthy 
+ Container cs-228-final-project-em-tn-quality-1 Healthy 
+ Container cs-228-final-project-em-tn-matcher-1 Healthy 
+ Container cs-228-final-project-em-tn-controller-1 Waiting 
+ Container cs-228-final-project-em-tn-controller-1 Healthy 
+ Container cs-228-final-project-em-tn-matcher-1 Waiting 
+ Container cs-228-final-project-em-tn-preprocess-1 Waiting 
+ Container cs-228-final-project-em-tn-controller-1 Waiting 
+ Container cs-228-final-project-em-tn-orchestrator-1 Waiting 
+ Container cs-228-final-project-em-tn-quality-1 Waiting 
+ Container cs-228-final-project-em-tn-extract-1 Waiting 
+ Container cs-228-final-project-em-tn-adapter-1 Waiting 
+ Container cs-228-final-project-em-tn-adapter-1 Healthy 
+ Container cs-228-final-project-em-tn-preprocess-1 Healthy 
+ Container cs-228-final-project-em-tn-orchestrator-1 Healthy 
+ Container cs-228-final-project-em-tn-extract-1 Healthy 
+ Container cs-228-final-project-em-tn-quality-1 Healthy 
+ Container cs-228-final-project-em-tn-controller-1 Healthy 
+ Container cs-228-final-project-em-tn-matcher-1 Healthy 
+ Container cs-228-final-project-em-tn-harness-run-23d698e96e0a Creating 
+ Container cs-228-final-project-em-tn-harness-run-23d698e96e0a Created 
+fpv: config /app/configs/pipeline.v1.frozen.yaml (cs_abee4830796d, frozen)
+a2a: 1054 enrollments, 1200 trials (A 300, B 300, C 300, C' 300), seed 42
+enrolled 1054 identities: {('enroll', 'ENROLLED'): 1046, ('enroll', 'REJECTED_QUALITY'): 8}
+25/1200 trials
+50/1200 trials
+75/1200 trials
+100/1200 trials
+125/1200 trials
+150/1200 trials
+175/1200 trials
+200/1200 trials
+225/1200 trials
+250/1200 trials
+275/1200 trials
+300/1200 trials
+325/1200 trials
+350/1200 trials
+375/1200 trials
+400/1200 trials
+425/1200 trials
+450/1200 trials
+475/1200 trials
+500/1200 trials
+525/1200 trials
+550/1200 trials
+575/1200 trials
+600/1200 trials
+625/1200 trials
+650/1200 trials
+675/1200 trials
+700/1200 trials
+725/1200 trials
+750/1200 trials
+775/1200 trials
+800/1200 trials
+825/1200 trials
+850/1200 trials
+875/1200 trials
+900/1200 trials
+925/1200 trials
+950/1200 trials
+975/1200 trials
+1000/1200 trials
+1025/1200 trials
+1050/1200 trials
+1075/1200 trials
+1100/1200 trials
+1125/1200 trials
+1150/1200 trials
+1175/1200 trials
+1200/1200 trials
+A      MATCH              300
+B      MATCH              1
+B      NOT_ENROLLED       7
+B      NO_MATCH           290
+B      REJECTED_QUALITY   2
+C      MATCH              286
+C      NO_MATCH           11
+C      REJECTED_QUALITY   3
+C'     MATCH              3
+C'     NO_MATCH           296
+C'     REJECTED_QUALITY   1
+enroll ENROLLED           1046
+enroll REJECTED_QUALITY   8
+== run300_pad_ct done 2026-11-28T18:35:11Z
+ Container cs-228-final-project-em-tn-orchestrator-1 Running 
+ Container cs-228-final-project-em-tn-adapter-1 Recreate 
+ Container cs-228-final-project-em-tn-quality-1 Recreate 
+ Container cs-228-final-project-em-tn-extract-1 Recreate 
+ Container cs-228-final-project-em-tn-preprocess-1 Recreate 
+ Container cs-228-final-project-em-tn-matcher-1 Recreate 
+ Container cs-228-final-project-em-tn-matcher-1 Recreated 
+ Container cs-228-final-project-em-tn-adapter-1 Recreated 
+ Container cs-228-final-project-em-tn-quality-1 Recreated 
+ Container cs-228-final-project-em-tn-extract-1 Recreated 
+ Container cs-228-final-project-em-tn-preprocess-1 Recreated 
+ Container cs-228-final-project-em-tn-controller-1 Recreate 
+ Container cs-228-final-project-em-tn-controller-1 Recreated 
+ Container cs-228-final-project-em-tn-quality-1 Starting 
+ Container cs-228-final-project-em-tn-preprocess-1 Starting 
+ Container cs-228-final-project-em-tn-matcher-1 Starting 
+ Container cs-228-final-project-em-tn-adapter-1 Starting 
+ Container cs-228-final-project-em-tn-extract-1 Starting 
+ Container cs-228-final-project-em-tn-quality-1 Started 
+ Container cs-228-final-project-em-tn-preprocess-1 Started 
+ Container cs-228-final-project-em-tn-matcher-1 Started 
+ Container cs-228-final-project-em-tn-adapter-1 Started 
+ Container cs-228-final-project-em-tn-extract-1 Started 
+ Container cs-228-final-project-em-tn-quality-1 Waiting 
+ Container cs-228-final-project-em-tn-preprocess-1 Waiting 
+ Container cs-228-final-project-em-tn-extract-1 Waiting 
+ Container cs-228-final-project-em-tn-adapter-1 Waiting 
+ Container cs-228-final-project-em-tn-matcher-1 Waiting 
+ Container cs-228-final-project-em-tn-adapter-1 Healthy 
+ Container cs-228-final-project-em-tn-matcher-1 Healthy 
+ Container cs-228-final-project-em-tn-quality-1 Healthy 
+ Container cs-228-final-project-em-tn-preprocess-1 Healthy 
+ Container cs-228-final-project-em-tn-extract-1 Healthy 
+ Container cs-228-final-project-em-tn-controller-1 Starting 
+ Container cs-228-final-project-em-tn-controller-1 Started 
+ Container cs-228-final-project-em-tn-controller-1 Waiting 
+ Container cs-228-final-project-em-tn-controller-1 Healthy 
+ Container cs-228-final-project-em-tn-adapter-1 Waiting 
+ Container cs-228-final-project-em-tn-preprocess-1 Waiting 
+ Container cs-228-final-project-em-tn-extract-1 Waiting 
+ Container cs-228-final-project-em-tn-controller-1 Waiting 
+ Container cs-228-final-project-em-tn-matcher-1 Waiting 
+ Container cs-228-final-project-em-tn-quality-1 Waiting 
+ Container cs-228-final-project-em-tn-orchestrator-1 Waiting 
+ Container cs-228-final-project-em-tn-matcher-1 Healthy 
+ Container cs-228-final-project-em-tn-adapter-1 Healthy 
+ Container cs-228-final-project-em-tn-quality-1 Healthy 
+ Container cs-228-final-project-em-tn-preprocess-1 Healthy 
+ Container cs-228-final-project-em-tn-extract-1 Healthy 
+ Container cs-228-final-project-em-tn-controller-1 Healthy 
+ Container cs-228-final-project-em-tn-orchestrator-1 Healthy 
+ Container cs-228-final-project-em-tn-harness-run-aa4e558dc3f0 Creating 
+ Container cs-228-final-project-em-tn-harness-run-aa4e558dc3f0 Created 
+wrote 1180 rows to data/labels/features_run300.csv
+ Container cs-228-final-project-em-tn-harness-run-4e946fafdca6 Creating 
+ Container cs-228-final-project-em-tn-harness-run-4e946fafdca6 Created 
+wrote 1180 rows to data/labels/features_run300_pad.csv
+ Container cs-228-final-project-em-tn-harness-run-c95ca55a1980 Creating 
+ Container cs-228-final-project-em-tn-harness-run-c95ca55a1980 Created 
+wrote 1180 rows to data/labels/features_run300_pad_ct.csv
+== all done 2026-11-28T18:35:47Z
