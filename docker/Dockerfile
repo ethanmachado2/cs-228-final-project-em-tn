@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 #
 # fpv toolchain image (phase 1): NFIQ 2 v2.3.0 + NBIS 5.0.0 Bozorth3 + Python 3.12 / pyfing 0.7.3.
-# Build:  docker compose build            (or: docker build -f docker/Dockerfile .)
+# Build:  docker compose --profile toolchain build   (or: docker build -f docker/Dockerfile .)
 # All downloads come from official sources and are verified against pinned SHA-256 digests.
 
 ############################
@@ -47,7 +47,6 @@ RUN mkdir -p /opt/nbis \
 FROM ubuntu:24.04 AS runtime
 
 ARG TARGETARCH
-ARG GIT_COMMIT=unknown
 ARG UID=1000
 ARG GID=1000
 
@@ -77,8 +76,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
     TF_ENABLE_ONEDNN_OPTS=0 \
     CUDA_VISIBLE_DEVICES="" \
     MPLBACKEND=Agg \
-    MPLCONFIGDIR=/tmp/matplotlib \
-    GIT_COMMIT=${GIT_COMMIT}
+    MPLCONFIGDIR=/tmp/matplotlib
 
 # Python 3.12 + NFIQ 2 runtime libraries (Ubuntu 24.04 names).
 RUN apt-get update \
@@ -136,4 +134,8 @@ RUN pip install --no-deps --no-build-isolation --no-index -e . \
  && chown -R fpv:fpv /app
 
 USER fpv
+# Last, so restamping after a commit rebuilds only this layer. src/ is bind-mounted at run time, so the
+# stamp is only true when the image is rebuilt after every commit (fpv.config.pipeline_version).
+ARG GIT_COMMIT=unknown
+ENV GIT_COMMIT=${GIT_COMMIT}
 CMD ["fpv", "doctor"]

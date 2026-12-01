@@ -1,5 +1,7 @@
 **Implementation Plan: SOCOFing fingerprint verification pipeline (phase 1) and multi-agent architecture (phase 2 design)**
 
+> **Status (Nov 2026): planning document, kept for history.** Phase 1 as built is specified in `.kiro/specs/fingerprint-pipeline-baseline/` (its design's "Open Decisions" record where it departs from this plan) and documented in `src/fpv/README.md`. The phase 2 parts below are superseded by `.kiro/specs/a2a-agents-telemetry/`, which is what was built. Differences: `llm_driven` became the scripted `llm_routed` arm (the LLM only routes); `orchestrator_vision` and the trust agent were not built; telemetry is JSONL plus blobs, not SQLite or OTel; agents run on an internal `a2a` network. Numbers here are plan targets, not results. Results are in `data/quality_reports/` (see the top-level README).
+
 **Problem Statement**
 We'll build a working, reproducible fingerprint enrollment and verification pipeline over SOCOFing:
 

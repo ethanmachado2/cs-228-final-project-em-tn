@@ -47,16 +47,33 @@ Run the scripts in this order; each one reads the previous one's output. `fpv` n
 
 ```bash
 mkdir -p data/templates data/db data/probes        # create the writable mounts as your user first
-GIT_COMMIT=$(git rev-parse --short HEAD)$(git diff --quiet HEAD || echo .dirty) docker compose build
+GIT_COMMIT=$(git rev-parse --short HEAD)$(git diff --quiet HEAD || echo .dirty) docker compose --profile toolchain build
 docker compose run --rm fpv fpv doctor             # every check should say OK
 ```
 
 - The build downloads NBIS 5.0.0 and NFIQ 2 2.3.0 from their official sources and checks pinned
   SHA-256 digests. Python packages come from `requirements-pipeline.lock` (hash-pinned).
-- `GIT_COMMIT` becomes the `pipeline_version` recorded on every run and template. Rebuild after
-  committing so results are traceable.
+- `GIT_COMMIT` becomes the `pipeline_version` recorded on every run, template and report. It is
+  set in the image's last layers, so rebuilding after a commit takes about 5 minutes instead of
+  a full build. Then refresh
+  `FPV_IMAGE_DIGEST` in `.env` (section 8).
 - The container has no network access. `data/raw` and `data/processed` are mounted read-only.
   `src/`, `tests/`, `configs/` and `scripts/` are bind-mounted, so code edits don't need a rebuild.
+  It also means the code that runs is the work tree, not the stamped commit: the stamp is only
+  true if you commit and rebuild before a run.
+
+**Results that go into a tracked report or a README must be traceable to committed code:**
+
+1. Commit the code, then rebuild (above). `fpv doctor` must show `pipeline_version` with that
+   commit and no `.dirty`.
+2. Produce the numbers with a committed command (`fpv evaluate`, `fpv calibrate`,
+   `scripts/characterize.py`, `python -m fpv.telemetry_features ...`,
+   `scripts/side_channel_ablations.sh`). Every generated report records its `pipeline_version`.
+3. Commit the generated report under `data/quality_reports/` (see `.gitignore` for the tracked
+   subset). In READMEs and specs, link the report, or copy numbers from it and name it as the
+   source.
+4. Ad-hoc analyses (anything under the gitignored `data/labels/`, notebooks, one-off scripts) are
+   scratch. Don't cite them until they are a committed command.
 - On Linux, if your UID isn't 1000, build with `FPV_UID=$(id -u) FPV_GID=$(id -g)`.
 
 ## 3. Run the tests
@@ -374,18 +391,18 @@ Reproducing it takes several hours. Run long jobs in a second terminal and leave
 "Notes" about the SQLite files.
 
 ```bash
-# Optional: the Task 5 characterization study behind the attempt settings (~30 min)
+# Optional: the Task 5 characterization study behind the attempt settings (~35 min)
 docker compose run --rm fpv python scripts/characterize.py --n 200 --seed 42 --workers 5
 
-# Evaluate the provisional config on train and validation (~2.5 h on 10 workers, ~1 h on 5)
+# Evaluate the provisional config on train and validation (~1.8 h and ~25 min on 10 workers)
 docker compose run --rm fpv fpv --config configs/pipeline.v1.yaml evaluate --split train --workers 10
-docker compose run --rm fpv fpv --config configs/pipeline.v1.yaml evaluate --split validation --workers 5
+docker compose run --rm fpv fpv --config configs/pipeline.v1.yaml evaluate --split validation --workers 10
 
 # Pick the Bozorth3 threshold from train + validation and write the frozen config
 docker compose run --rm fpv fpv --config configs/pipeline.v1.yaml calibrate --force
 
-# Score the test split once with the frozen config
-docker compose run --rm fpv fpv evaluate --split test --workers 5
+# Score the test split once with the frozen config (~25 min)
+docker compose run --rm fpv fpv evaluate --split test --workers 10
 ```
 
 - Add `--subjects 50` to `evaluate` for a quick seeded subset of train or validation (~30 min on 4
@@ -395,6 +412,8 @@ docker compose run --rm fpv fpv evaluate --split test --workers 5
 - The test split refuses a non-frozen config, and refuses a second run for a `config_set_id` that
   already has `data/quality_reports/test_report_<config_set_id>.json`. The report for
   `cs_abee4830796d` is committed, so re-running needs `--force`, which is recorded in the new report.
+  The committed report is such a re-run: a reproduction from commit `eb89523` that matched the
+  first (uncommitted-tree) run in every count. The first run is kept in its `history`.
 - Changing any config value (except `provenance`) changes the `config_set_id`, so results land in a
   new directory and need a new calibration.
 
@@ -406,6 +425,237 @@ docker compose run --rm fpv fpv evaluate --split test --workers 5
 | Test-split baseline | `data/quality_reports/baseline_v1.md`, `test_report_<config_set_id>.json` |
 
 Only the small reports are tracked in git. The `eval/` directories (about 2 GB) are not.
+
+## 8. Phase 2: always-on A2A agents and telemetry
+
+Design and requirements: `.kiro/specs/a2a-agents-telemetry/`. Each phase 1 stage runs as its own
+A2A server (spec 1.0, JSON-RPC, `a2a-sdk` 1.3.0), and a controller agent runs the unchanged
+`PipelineController` over them:
+
+| Service | Skills | Notes |
+|---|---|---|
+| `controller` | `enroll`, `verify` | Owns `data/a2a/` (its own SQLite store, templates, probes) and `data/uploads/` |
+| `quality` | `assess_quality`, `quality_after` | NFIQ 2 |
+| `preprocess` | `preprocess` | pyfing; loads TensorFlow once at startup |
+| `extract` | `extract` | SBMEX |
+| `adapter` | `adapt` | `.xyt` adapter |
+| `matcher` | `match` | Bozorth3 |
+
+Every agent listens on port 8080 inside its own container, on the `a2a` network, which has no
+internet access. No port is published to the host.
+
+### Start, stop, logs
+
+```bash
+mkdir -p data/telemetry data/a2a data/uploads data/labels   # create the writable mounts as your user first
+echo "FPV_IMAGE_DIGEST=$(docker image inspect -f '{{.Id}}' fpv-toolchain:phase1)" >> .env   # recorded on every hop
+docker compose up -d --wait        # all agents; --wait returns once every healthcheck passes (warm-up done)
+docker compose ps                  # every agent "(healthy)"
+tail -f data/telemetry/controller.jsonl   # live per-request activity (one JSON record per hop)
+docker compose logs -f controller  # uvicorn startup lines and warnings only (see below)
+docker compose restart preprocess  # agents restart on failure, and warm up again
+docker compose down                # stop everything (data/ stays)
+```
+
+Testing notes:
+
+- Put `FPV_IMAGE_DIGEST` in `.env` (gitignored, next to `docker-compose.yml`) rather than exporting
+  it. A terminal without the export gives Compose `unknown` instead, which is a different config,
+  so `docker compose up` recreates every agent. Update the line after each image rebuild.
+- Agent logs are mostly empty while everything works. `fpv.agents.serve` runs uvicorn with
+  `access_log=False` and `log_level` from `FPV_LOG_LEVEL` (default `warning`). Successful requests
+  print nothing to stdout. Each agent writes its activity to `data/telemetry/<role>.jsonl` instead.
+- Only the controller passes `FPV_LOG_LEVEL` through (Compose default `info`, so you see startup
+  lines). The stage agents don't, so setting it in your shell does nothing for them.
+
+Agents stay up between presentations, so TensorFlow, the NFIQ 2 setup and the SQLite store are not
+reloaded per sample. After `up`, each stage agent calls each of its skills once on itself, with
+`warmup: true` and a synthetic image. Its `/healthz` endpoint returns 200 only after that.
+
+### Send presentations
+
+The `harness` service (compose profile `harness`) runs on the `a2a` network, and it is the only
+service that mounts `data/labels/`:
+
+```bash
+docker compose run --rm harness python -m fpv.agents.client enroll data/raw/Real/1__M_Left_index_finger.BMP 1 Left index
+docker compose run --rm harness python -m fpv.agents.client verify \
+    data/raw/Altered/Altered-Easy/1__M_Left_index_finger_CR.BMP 1 Left index --trial-id demo
+# {"state": "TASK_STATE_COMPLETED", "status": "MATCH", "score": 296, "run_id": ..., ...}
+docker compose run --rm harness pytest -m live tests/test_agents_live.py   # cards, health, no egress, warm-up
+```
+
+The controller receives only the image bytes, with no filename, plus the claim. It stores the bytes
+as `data/uploads/<sha256>.bmp`, so its runs have no ground truth (`ground_truth_genuine` is NULL).
+
+A2A task states:
+
+| Run status | Controller task state |
+|---|---|
+| `REJECTED_QUALITY` / `REJECTED_MINUTIAE`, presentations left | `TASK_STATE_INPUT_REQUIRED`. Send the next image as a new message with the same `taskId` and `contextId` |
+| the same, at `session.max_presentations` | `TASK_STATE_REJECTED` with `task_reason: presentation_limit` |
+| any other status | `TASK_STATE_COMPLETED`, with the outcome in the artifact |
+| invalid claim or missing sample | `TASK_STATE_REJECTED` with `error_code: invalid_input` |
+
+Stage agents end `TASK_STATE_COMPLETED`, `TASK_STATE_FAILED` (with `error_code`
+`nfiq2_tool_error`, `insufficient_minutiae`, `bozorth3_tool_error` or `stage_error`), or
+`TASK_STATE_REJECTED` (`invalid_input`, and the stage did not run).
+
+### Telemetry
+
+Every HTTP request is recorded twice: by the server (`side: "server"`) and by the client that sent
+it (`side: "client"`). Each process role has one append-only file, `data/telemetry/<role>.jsonl`
+(`controller`, `quality`, ..., `harness`). Raw A2A parts (images, `.xyt` files) are moved out of the
+stored bodies into `data/telemetry/blobs/<sha256>`, and `fpv.telemetry.restore(body, blobs_dir)` puts
+them back byte for byte. **These files hold fingerprint images. Do not commit or share them.**
+`data/telemetry/`, `data/labels/`, `data/uploads/` and `data/a2a/` are gitignored.
+
+| Field | Meaning |
+|---|---|
+| `kind`, `side`, `role`, `agent`, `peer` | `hop`; `server` or `client`; the writing process; this agent; the other end (`X-FPV-Agent` header) |
+| `t_wall`, `t_start_ns`, `t_end_ns`, `latency_ms` | UTC start, and `CLOCK_MONOTONIC` ns (shared by all containers on the host) |
+| `http_method`, `path`, `http_status`, `rpc_method`, `rpc_error` | HTTP and JSON-RPC envelope (`GET` = AgentCard discovery) |
+| `skill`, `task_id`, `context_id` | A2A skill and task identifiers |
+| `parent_task_id`, `trial_id`, `control_mode`, `warmup` | On stage hops: the controller task ID of the run, plus the harness's opaque trial ID |
+| `final_state`, `state_history`, `error_code` | Task state in the response; server side: every state the executor emitted |
+| `req_bytes`, `resp_bytes`, `req_parts`, `resp_parts` | HTTP body sizes as sent on the wire (padding included, see "Side-channel ablations"), and part counts by kind (`raw`, `data`, `text`, `url`, `other`) |
+| `req_body`, `resp_body` | The JSON-RPC bodies, with raw parts as `{"$blob": sha256, "len": n}` |
+| `image_digest`, `schema_version` | `FPV_IMAGE_DIGEST`; record schema (1) |
+
+Query recipes (host `jq`):
+
+```bash
+# controller runs: one line per presentation
+jq -c 'select(.side=="server" and .rpc_method=="SendMessage") | {t_wall, skill, final_state, trial_id,
+       run: .resp_body.result.task | (.artifacts[0].parts[0].data // .status.message.parts[0].data) | {run_id, status, score}}' \
+   data/telemetry/controller.jsonl
+
+# the stage hop trail of one controller task (server side, in time order)
+T=<controller task_id>
+cat data/telemetry/{quality,preprocess,extract,adapter,matcher}.jsonl | jq -s -r --arg t "$T" \
+  'map(select(.side=="server" and .parent_task_id==$t)) | sort_by(.t_start_ns) | .[] |
+   [.agent, .skill, .final_state, (.latency_ms|floor), .req_bytes, .resp_bytes] | @tsv'
+
+# mean latency and bytes per skill, excluding warm-up
+cat data/telemetry/{quality,preprocess,extract,adapter,matcher}.jsonl | jq -s -r \
+  'map(select(.side=="server" and .rpc_method=="SendMessage" and (.warmup|not))) | group_by(.skill)[] |
+   [.[0].skill, length, (map(.latency_ms)|add/length|floor), (map(.resp_bytes)|add/length|floor)] | @tsv'
+```
+
+Set `FPV_TELEMETRY=off` on a service to disable capture. Capture is passive, so outputs do not
+change. The controller's SQLite store (`data/a2a/db/fpv.sqlite`) has the same schema and queries
+as section 6. Its `runs.control_mode` is `controller` for harness runs and `llm_routed` for
+orchestrator runs.
+
+### Labeled trials (arms A, B, C, C')
+
+| Arm | Probe | Claim |
+|---|---|---|
+| A | Real image | its own identity (ceiling: the probe is the enrolled image) |
+| B | Real image | another enrolled subject, same hand and finger (zero-effort impostor, the main control) |
+| C | Altered image | its own identity (altered genuine) |
+| C' | Altered image | another enrolled subject (altered impostor) |
+
+```bash
+docker compose run --rm harness fpv evaluate --backend a2a --split train --subjects 30 --per-arm 20
+# a2a: 70 enrollments, 80 trials (A 20, B 20, C 20, C' 20), seed 42 ... then counts per (arm, status)
+```
+
+The harness enrolls the claimed identities first, then sends the trials one at a time, in a seeded
+interleaving across arms. It uses `evaluation.seed` unless you pass `--seed`, and `--per-arm`
+defaults to 300. Before sending each enrollment and trial, it appends a label to
+`data/labels/labels.jsonl`, or to the file given by `--labels` (`trial_id`, `arm` (`enroll` for
+enrollments), `genuine`, `alteration`, `difficulty`, `subject`, `probe`, `claim`, `split`, `seed`,
+`warmup`). Only the random `trial_id` goes on the wire. Enrollments and the first 20 trials are
+flagged `warmup`. The label file is append-only, so give each run its own `--labels` file.
+
+### Features and negative control
+
+```bash
+docker compose run --rm harness python -m fpv.telemetry_features export        # -> data/labels/features.csv
+docker compose run --rm harness python -m fpv.telemetry_features negative-control data/labels/features.csv
+# N rows (controller): A n, B n, C n, C' n
+# C vs B          t1 ...  t2 ...  t3 ...  oracle ...  t1+t2 ...
+# A random split  (should be ~0.5 for every tier)
+```
+
+`export` writes one row per non-warm-up controller run, with columns prefixed by group: `t1__`
+(sizes and timing), `t2__` (structure and lifecycle), `t3__` (content), `oracle__` (score and
+decision) and `cov__` (input bytes, width and height). The label columns are appended last.
+`negative-control` reports subject-grouped 5-fold CV AUC of an L1 logistic regression per tier.
+
+**Known confound.** SOCOFing Real BMPs are 24-bit (39,690 bytes) and Altered BMPs are 8-bit (10,966
+bytes) at the same 96×103 size, so C vs B is trivially separable by upload size in T1. Compare it
+with `cov__input_bytes` before you interpret T1.
+
+### Side-channel ablations (padding, constant-time matcher)
+
+Two settings in `fpv.telemetry` shape what a network observer sees. Both are off by default and
+do not change any decision:
+
+| Variable | Effect | Set by Compose from |
+|---|---|---|
+| `FPV_PAD_BYTES=N` | Every HTTP body a process sends (client requests in `CapturingTransport`, server responses in `TelemetryMiddleware`) is padded with trailing spaces to the next multiple of N bytes. JSON parsers ignore trailing whitespace | `FPV_PAD_BYTES`, on every agent and the harness (not the orchestrator) |
+| `FPV_MIN_LATENCY_MS=M` | Each server response is held until M ms after its request arrived | `FPV_MATCHER_MIN_LATENCY_MS`, on the matcher only |
+
+Telemetry records the shaped wire: `req_bytes` and `resp_bytes` include the padding, and the
+server's `latency_ms` includes the hold. Set the variables in the shell for `docker compose up`
+and for the harness run, which pads its own requests.
+
+`scripts/side_channel_ablations.sh` runs the same trial plan (train, seed 42, 300 per arm) under
+R0 (none), R1 (`FPV_PAD_BYTES=8192`) and R2 (R1 plus `FPV_MATCHER_MIN_LATENCY_MS=1000`), about
+2.6 h in total. It exports one features CSV per condition and writes
+[`data/quality_reports/side_channel/ablation_report.md`](../../data/quality_reports/side_channel/ablation_report.md)
+with `python -m fpv.telemetry_features ablation`: L1 logistic regression and HistGradientBoosting
+AUC (subject-grouped 5-fold CV) per feature group for A vs B, C vs C', C vs B and randomly split A.
+The script refuses to start with uncommitted code or an image stamped with another commit.
+
+- 8192 bytes puts every controller response and every matcher request in one 8 KiB block. A Real
+  upload (24-bit BMP, base64 in JSON) still pads to more blocks than an Altered one, so C vs B
+  stays separable by request size (the known confound above).
+- A 1000 ms floor covers about 99% of matcher calls. Slower calls still exceed it, and the report
+  counts them.
+- Conditions run one after another, not interleaved, so a drift in machine speed between them
+  shows up as a timing difference between conditions.
+
+Result (from `ablation_report.md`, `pipeline_version 0.1.0+geb89523`): the T1 AUC for A vs B
+(LR / GB) is 0.994 / 0.996 with no mitigation, 0.887 / 0.900 with padding (matcher latency is
+what remains), and 0.508 / 0.558 with padding and the matcher floor. C vs B stays at 1.000 in
+every condition, through request size.
+
+### Orchestrator (ADK + Gemini) for live demos
+
+```bash
+gcloud auth application-default login            # once; only this ADC file is mounted (read-only)
+# GOOGLE_CLOUD_PROJECT / GOOGLE_CLOUD_LOCATION (and optionally FPV_MODEL_ID) in .env (gitignored) or exported
+docker compose build orchestrator
+echo "FPV_ORCHESTRATOR_DIGEST=$(docker image inspect -f '{{.Id}}' fpv-orchestrator:phase2)" >> .env   # else telemetry records "unknown"; update after each rebuild
+docker compose up -d --wait                       # now includes the orchestrator
+open http://127.0.0.1:8000                        # adk web: pick fpv_orchestrator, upload a print, follow the prompts
+docker compose run --rm --no-deps orchestrator python -m pytest -p no:cacheprovider tests/test_orchestrator.py
+```
+
+- The model (`FPV_MODEL_ID`, default `gemini-3.8-flash`) only routes. It collects the claim, has
+  the user confirm it, and calls `enroll` or `verify` on the controller (`control_mode=llm_routed`).
+- Uploaded images never reach Vertex AI. A callback swaps each one for a `[sample_ref: <sha256>]`
+  text before every model request.
+- Callbacks block unconfirmed or invalid claims, and replace replies that contradict the pipeline's
+  result. Model calls (tokens, latency, tool calls) and guardrail events go to
+  `data/telemetry/orchestrator.jsonl`.
+- `adk web` has no authentication, so it is published on `127.0.0.1` only. For a demo on a trusted
+  LAN, change the orchestrator's port line in `docker-compose.yml` to `"8000:8000"`, and change it
+  back afterwards.
+- The orchestrator is the only container with outbound access (the `egress` network).
+
+Scripted `llm_routed` arm: a seeded sample of the harness's trials (default 25 per arm, warm-up
+trials excluded), sent through the orchestrator. Run it after an `a2a` run on the same store, so
+that the claims are enrolled. Records with token counts go to `data/labels/llm_routed.jsonl`:
+
+```bash
+docker compose run --rm harness fpv evaluate --backend llm_routed --split train --per-arm 25
+docker compose run --rm harness python -m fpv.telemetry_features export
+docker compose run --rm harness python -m fpv.telemetry_features negative-control data/labels/features.csv --control-mode llm_routed
+```
 
 ## Notes
 
@@ -495,7 +745,7 @@ CSVs generated on Windows before that change still work.
 New-Item -ItemType Directory -Force data/templates, data/db, data/probes | Out-Null
 git diff --quiet HEAD; $dirty = if ($LASTEXITCODE -ne 0) { ".dirty" } else { "" }
 $env:GIT_COMMIT = "$(git rev-parse --short HEAD)$dirty"
-docker compose build
+docker compose --profile toolchain build
 docker compose run --rm fpv fpv doctor
 ```
 

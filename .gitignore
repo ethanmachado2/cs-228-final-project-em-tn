@@ -248,6 +248,8 @@ data/quality_reports/eval/test/*
 data/quality_reports/eval/test/cs_abee4830796d/*
 !data/quality_reports/eval/test/cs_abee4830796d/det.png
 !data/quality_reports/eval/test/cs_abee4830796d/summary.md
+# Side-channel ablation report (aggregate AUCs only; its per-trial inputs stay in data/labels/)
+!data/quality_reports/side_channel/
 
 # Kaggle API credentials
 kaggle.json
@@ -263,3 +265,14 @@ kaggle.json
 data/templates/
 data/db/
 data/probes/
+# Phase 2 (a2a-agents-telemetry): raw A2A telemetry, blobs, uploads and labels hold biometric data
+data/telemetry/
+data/labels/
+data/uploads/
+data/a2a/
+data/orchestrator/
+# Observer agent: trained model artifacts
+data/models/
+
+# macOS Finder metadata
+.DS_Store

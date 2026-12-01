@@ -1,9 +1,9 @@
 # Evaluation: test split
 
 - config: `/app/configs/pipeline.v1.frozen.yaml` (config_set_id `cs_abee4830796d`, frozen: True)
-- pipeline_version: `0.1.0+g61e588a.dirty`
+- pipeline_version: `0.1.0+geb89523`
 - thresholds: bozorth3_match 43, nfiq2_min 5, minutiae_min 12
-- seed 42, impostors per probe 5, subjects 90, workers 10, elapsed 1735 s
+- seed 42, impostors per probe 5, subjects 90, workers 10, elapsed 1376 s
 - enrollments 896, trials 44160 (7360 genuine, 36800 impostor), probes skipped (finger not enrolled in the split) 0, probe cache hits 36800
 - runs and artifacts: `store/<Hand>_<finger>/fpv.sqlite` (one store per finger position)
 
