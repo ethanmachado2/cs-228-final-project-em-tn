@@ -1,6 +1,12 @@
 # cs-228-final-project-em-tn
 CS228 Final Project for Ethan Machado and Tyler Nguyen.
 
+## Architecture
+
+![Architecture: clients, controller and stage agents, template storage, passive observer and mitigations](docs/figures/architecture.png)
+
+Sources in [docs/figures/](docs/figures/): [architecture.pdf](docs/figures/architecture.pdf) and [architecture.drawio](docs/figures/architecture.drawio). [gen_architecture.py](docs/figures/gen_architecture.py) writes the `.drawio` file; export the PNG and PDF from draw.io.
+
 ## Data preprocessing
 
 Download, quality checks, label validation, duplicate handling and the train/validation/test split of SOCOFing: scripts in [data_preprocessing/](data_preprocessing/), run order in [src/fpv/README.md](src/fpv/README.md#1-get-and-split-the-dataset-host).
@@ -21,7 +27,7 @@ Spec: [.kiro/specs/a2a-agents-telemetry/](.kiro/specs/a2a-agents-telemetry/) ([r
 
 ## Phase 3: Observer agent
 
-A side-channel classifier agent that predicts genuine vs impostor from a run's telemetry. Prerequisites (venv, Docker images, Gemini credentials), training data generation, training and use: [docs/observer_training.md](docs/observer_training.md).
+A side-channel classifier agent that predicts genuine vs impostor from a run's telemetry. Prerequisites (venv, Docker images, Gemini credentials), training data generation, training and use: [docs/observer_training.md](docs/observer_training.md). Demo across R0, R1 and R2, from the CLI and the ADK UI: [docs/demo.md](docs/demo.md).
 
 Spec: [.kiro/specs/observer-agent/](.kiro/specs/observer-agent/) ([requirements](.kiro/specs/observer-agent/requirements.md), [design](.kiro/specs/observer-agent/design.md), [tasks](.kiro/specs/observer-agent/tasks.md)).
 

@@ -11,7 +11,7 @@ This feature adds:
 - a **Training_Data_Script** that produces labeled runs and feature CSVs for new scenarios (additional seeds on train subjects, validation-split subjects, `llm_routed` control mode, multi-presentation attempts) under the three ablation Conditions R0, R1 and R2, with the `test` split held out;
 - a **Model_Trainer** that pools the existing ablation CSVs and the new scenario CSVs into one Training_Pool and fits and saves one classifier per Classifier and Tier_Set on it, using all rows of the four experiment arms (A, B, C, C') and the same model pipelines and feature columns as the experiments, and reports subject-grouped CV AUC and a validation-subject Holdout_AUC;
 - an **Observer_Agent**, a deterministic A2A server with one skill, `classify_attempt`, that reads the telemetry of one live verification run, computes its feature row with the same reducer code used for training, and returns one genuine vs impostor prediction per requested Classifier from the models of the requested Tier_Set;
-- **Observer_Parameters** on the Orchestrator's `verify` tool, so the operator asks for observer inference per verification attempt in the ADK prompt (for example "verify with observer, tiers T1+T2, classifier logistic"). The Orchestrator then calls `classify_attempt` after the controller call returns and reports the Observer_Agent's predictions separately from the pipeline's verification result;
+- **Observer_Parameters** on the Orchestrator's `verify` tool, so the operator asks for observer inference per verification attempt in the ADK prompt (for example "verify with observer, tiers T1+T2, classifier gradient boosting"). The Orchestrator then calls `classify_attempt` after the controller call returns and reports the Observer_Agent's predictions separately from the pipeline's verification result;
 - an **Observer_CLI**, a command-line client of `classify_attempt` for one existing Controller_Agent task ID, following the `python -m fpv.agents.client` conventions. A new attempt is triggered with the existing `python -m fpv.agents.client verify` command, which prints the task ID; the Observer_CLI itself never triggers or reads a verification.
 
 The Observer_Agent plays the passive observer of the leakage study. Its input is the controller task ID, the Tier_Set and the Classifiers only. It never receives the verification decision, the match score or any ground-truth label, and the `oracle__` columns are excluded from every model.
@@ -153,7 +153,7 @@ Out of scope: new feature columns, model families other than the two Classifiers
 
 #### Acceptance Criteria
 
-1. THE Orchestrator `verify` tool SHALL accept the Observer_Parameters, with `observer` defaulting to false and `observer_classifiers` defaulting to [`logistic`].
+1. THE Orchestrator `verify` tool SHALL accept the Observer_Parameters, with `observer` defaulting to false and `observer_classifiers` defaulting to [`gradient_boosting`].
 2. THE Orchestrator `INSTRUCTION` SHALL tell the model to set `observer` to true only when the operator's message asks for observer inference, and to take `observer_tiers` and `observer_classifiers` from that message (for example "verify with observer, tiers T1+T2, classifier logistic and gradient boosting").
 3. FOR ALL `verify` calls, THE Orchestrator SHALL send the Controller_Agent the same message parts and metadata whatever the Observer_Parameters are.
 4. WHILE `observer` is false, THE Orchestrator SHALL call no Observer_Agent and SHALL return the `verify` tool response with the same keys as before this feature.
@@ -171,7 +171,7 @@ Out of scope: new feature columns, model families other than the two Classifiers
 
 #### Acceptance Criteria
 
-1. THE Observer_CLI SHALL take one positional Controller_Agent task ID, a `--tiers` option holding one or more Tier names and a `--classifiers` option holding one or more Classifier names defaulting to `logistic`, parsed with `argparse` under `prog="python -m fpv.agents.observer"` as `python -m fpv.agents.client` does.
+1. THE Observer_CLI SHALL take one positional Controller_Agent task ID, a `--tiers` option holding one or more Tier names and a `--classifiers` option holding one or more Classifier names defaulting to `gradient_boosting`, parsed with `argparse` under `prog="python -m fpv.agents.observer"` as `python -m fpv.agents.client` does.
 2. THE Observer_CLI SHALL accept Tier names case-insensitively (`T1` and `t1` alike) and SHALL send them in lowercase.
 3. IF `--tiers` is empty, holds a value outside {`t1`, `t2`, `t3`} (including `oracle`) or holds a duplicate, THEN THE Observer_CLI SHALL print the error code `invalid_input` with a message naming the invalid value, SHALL exit with a non-zero status, and SHALL send no message.
 4. IF `--classifiers` is empty, holds a value outside {`logistic`, `gradient_boosting`} or holds a duplicate, THEN THE Observer_CLI SHALL print the error code `invalid_input` with a message naming the invalid value, SHALL exit with a non-zero status, and SHALL send no message.

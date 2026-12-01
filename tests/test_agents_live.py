@@ -51,7 +51,8 @@ def test_no_internet_from_the_a2a_network(target):
         socket.create_connection(target, timeout=3).close()
 
 
-@pytest.mark.parametrize("name", [n for n in sorted(AGENTS) if n != "controller"])
+# the observer has no warm-up: classify_attempt needs a recorded controller task to read
+@pytest.mark.parametrize("name", [n for n in sorted(AGENTS) if n not in ("controller", "observer")])
 def test_startup_warmup_is_recorded_and_flagged(name):
     hops = [json.loads(x) for x in (TELEMETRY / f"{name}.jsonl").read_text().splitlines()]
     own = [h for h in hops if h.get("kind") == "hop" and h["http_method"] == "POST" and h["peer"] == f"{name}-warmup"]

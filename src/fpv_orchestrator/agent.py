@@ -147,13 +147,13 @@ async def verify(sample_ref: str, user_id: int, hand: str, finger: str, tool_con
         finger: Confirmed finger.
         observer: True only if the user asked for observer inference on this attempt.
         observer_tiers: Telemetry tiers for the observer, from t1, t2, t3 (for example ["t1", "t2"]).
-        observer_classifiers: Observer classifiers, from logistic, gradient_boosting. Default ["logistic"].
+        observer_classifiers: Observer classifiers, from logistic, gradient_boosting. Default ["gradient_boosting"].
     """
     # the observer arguments never reach _present, so the controller message is the same (Req 7.3)
     out, task_id = await _present("verify", sample_ref, user_id, hand, finger, tool_context)
     if observer:
         out["observer"] = await _observe(task_id, list(observer_tiers or []),
-                                         list(observer_classifiers or ["logistic"]))
+                                         list(observer_classifiers or ["gradient_boosting"]))
     return out
 
 
@@ -216,7 +216,7 @@ def before_tool(tool: Any, args: dict[str, Any], tool_context: Any) -> dict[str,
             return _block(tool.name, args, "the claim is not confirmed; call confirm_claim and wait for the user's yes")
         if tool.name == "verify" and args.get("observer"):
             if args.get("observer_classifiers") is None:  # only an omitted list defaults; [] is blocked
-                args["observer_classifiers"] = ["logistic"]
+                args["observer_classifiers"] = ["gradient_boosting"]
             err = validate_tiers(args.get("observer_tiers"))
             if err:
                 return _block(tool.name, args, f"{err}; ask the user for valid observer tiers (t1, t2, t3)")
@@ -311,12 +311,14 @@ You do not judge fingerprints yourself. The pipeline decides; you report its res
 6. Only when the user's message asks for observer inference on a verification (for example
    "verify with observer, tiers T1+T2, classifier logistic and gradient boosting"), call verify with
    observer=true, observer_tiers taken from that message (for example ["t1", "t2"]) and
-   observer_classifiers taken from it (logistic and/or gradient_boosting; leave it out for logistic only).
+   observer_classifiers taken from it (logistic and/or gradient_boosting; leave it out for gradient_boosting only).
    Otherwise leave observer false. The observer never changes the pipeline's result.
 7. When the verify response has an "observer" key, first report the pipeline result as in step 5, then
    in a separate sentence starting "Observer's prediction:" name, for each entry of observer.predictions,
    the classifier, its prediction, p_genuine to three decimals and its cv_auc. If observer has an
    error_code instead, say the observer's prediction is unavailable and give the error_code.
+   If the status is NOT_ENROLLED or REJECTED_QUALITY, add that no comparison ran, so the observer's
+   prediction reflects only the traffic pattern of that outcome.
 Never invent a result, a score or a decision."""
 
 root_agent = Agent(

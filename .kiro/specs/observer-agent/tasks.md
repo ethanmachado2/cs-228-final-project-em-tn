@@ -173,7 +173,7 @@ on the host. Property tests use Hypothesis with `@settings(max_examples=100)` an
 
 - [x] 9. Implement the Observer_CLI in `src/fpv/agents/observer.py`
   - [x] 9.1 Add the `classify` subcommand with `argparse` under `prog="python -m fpv.agents.observer"`
-    - Positional task ID, `--tiers` (one or more, case-insensitive, sent lowercase), `--classifiers` (one or more, default `logistic`)
+    - Positional task ID, `--tiers` (one or more, case-insensitive, sent lowercase), `--classifiers` (one or more, default `gradient_boosting`)
     - Validate locally with `validate_tiers`/`validate_classifiers`; on error print `invalid_input` and the bad value, exit non-zero, send nothing
     - Send one Classify_Request through `A2AClient` to `FPV_OBSERVER_URL` (default `http://observer:8080/`) with a 30 s timeout
     - Print per Prediction `classifier`, `prediction`, `p_genuine` to three decimals, `model_id`, `cv_auc`, exit 0; print error code and message on rejected/failed and `observer_unavailable` on timeout, exit non-zero
@@ -189,7 +189,7 @@ on the host. Property tests use Hypothesis with `@settings(max_examples=100)` an
 
 - [x] 11. Add Observer_Parameters to the Orchestrator
   - [x] 11.1 Extend `verify`, callbacks and `INSTRUCTION` in `src/fpv_orchestrator/agent.py`
-    - `verify` gains `observer=False`, `observer_tiers=None`, `observer_classifiers=None` (default `["logistic"]`), documented in the docstring; pop them before `_present` builds the Controller payload
+    - `verify` gains `observer=False`, `observer_tiers=None`, `observer_classifiers=None` (default `["gradient_boosting"]`), documented in the docstring; pop them before `_present` builds the Controller payload
     - `before_tool` blocks with `guardrail_block` on invalid observer tiers/classifiers when `observer` is true, before any Controller call
     - When `observer` is true, after the Controller returns send one Classify_Request (Controller task ID, tiers, classifiers) through `A2AClient` to `FPV_OBSERVER_URL` (default `http://observer:8080/`) with a 30 s timeout; put the Classification or `{error_code, error}` (`observer_unavailable` on no answer) under the `observer` key, pipeline `status`/`message`/`score`/`threshold` unchanged
     - When `observer` is false return the pre-feature keys and call no observer
@@ -236,21 +236,21 @@ on the host. Property tests use Hypothesis with `@settings(max_examples=100)` an
 - [x] 14. Checkpoint - Ensure all tests pass
   - Ensure all tests pass, ask the user if questions arise.
 
-- [~] 15. MANUAL OPERATOR STEP - Generate training data and train the models (not run by the agent)
+- [x] 15. MANUAL OPERATOR STEP - Generate training data and train the models (not run by the agent)
   - Long-running and costly: roughly 11-18 h unattended (9 a2a runs ≈ 7.5 h plus 6 `llm_routed` runs of 600 scripted Gemini conversations ≈ 3-10 h, plus 12 exports), and the `llm_routed` runs spend Gemini model tokens. The agent must not start it; the operator runs it and reports back
   - Commit all changes and rebuild the image first (the script refuses uncommitted changes or a stale `GIT_COMMIT`)
   - Run `scripts/observer_training_data.sh` from the repository root; a partial rerun needs the finished labels files moved away
   - Then run `docker compose run --rm -T --no-deps harness python -m fpv.observer train` and confirm 14 bundles under `data/models/observer/fs1/`
   - _Requirements: 2.8, 2.9, 6.7, 9.1, 9.2, 9.3, 9.4, 9.6_
 
-- [ ] 16. Documentation
-  - [~] 16.1 Update `README.md`
-    - Training_Data_Script command and its runtime and token cost, training command, start command, example ADK prompt ("verify with observer, tiers T1+T2, classifier logistic"), and `python -m fpv.agents.client verify` followed by `python -m fpv.agents.observer classify <task_id> --tiers t1 t2`
+- [x] 16. Documentation
+  - [x] 16.1 Update `README.md`
+    - Training_Data_Script command and its runtime and token cost, training command, start command, example ADK prompt ("verify with observer, tiers T1+T2, classifier gradient boosting"), and `python -m fpv.agents.client verify` followed by `python -m fpv.agents.observer classify <task_id> --tiers t1 t2`
     - Known limits: train-split and validation-split subjects only, test split never used; Conditions R0, R1 and R2 only; multi-presentation training Runs re-present the same probe image
     - Control-mode shift (a)-(e) of Requirement 6.7, quoting each `t1`-holding Model_ID's `flip_fraction` and `mean_abs_dp` from its Manifest (requires task 15's output)
     - _Requirements: 6.6, 6.7, 8.11_
 
-- [~] 17. Final checkpoint - Ensure all tests pass
+- [x] 17. Final checkpoint - Ensure all tests pass
   - Ensure all tests pass, ask the user if questions arise.
 
 ## Notes

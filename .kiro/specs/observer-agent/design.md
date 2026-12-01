@@ -363,7 +363,7 @@ change any feature row (Req 5.11).
 `python -m fpv.agents.observer classify TASK_ID --tiers t1 [t2 ...] --classifiers logistic
 [gradient_boosting]`, parsed with `argparse` under `prog="python -m fpv.agents.observer"`, the
 same shape as `fpv.agents.client.main` (Req 8.1). Tiers are accepted case-insensitively and sent
-lowercase (Req 8.2). `--classifiers` defaults to `[logistic]`. The CLI validates locally before
+lowercase (Req 8.2). `--classifiers` defaults to `[gradient_boosting]`. The CLI validates locally before
 sending, with the validator shared with the Observer_Agent and `before_tool` (Req 8.3, 8.4):
 empty, out-of-domain (including `oracle`) or duplicate prints `invalid_input` naming the bad
 value and exits nonzero with no message sent. Valid input sends one Classify_Request holding only
@@ -380,7 +380,7 @@ imports the shared helpers from `fpv/observer.py`.
 
 The `verify` tool signature gains `observer: bool = False`,
 `observer_tiers: list[str] | None = None`, `observer_classifiers: list[str] | None = None`
-(default `[logistic]`, Req 7.1). The tool docstring documents them for the model, and
+(default `[gradient_boosting]`, Req 7.1). The tool docstring documents them for the model, and
 `INSTRUCTION` is extended to set `observer` true only when the operator's message asks for it and
 to read tiers/classifiers from that message (Req 7.2).
 

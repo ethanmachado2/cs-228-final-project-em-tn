@@ -55,7 +55,7 @@ def main(argv: list[str] | None = None) -> int:
     c = sub.add_parser("classify", help="classify one Controller_Agent verify task")
     c.add_argument("task_id")
     c.add_argument("--tiers", nargs="*", default=[])
-    c.add_argument("--classifiers", nargs="*", default=["logistic"])
+    c.add_argument("--classifiers", nargs="*", default=["gradient_boosting"])
     args = ap.parse_args(argv)
 
     err = validate_tiers(args.tiers) or validate_classifiers(args.classifiers)

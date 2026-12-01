@@ -56,11 +56,13 @@ docker compose run --rm -T --no-deps harness fpv evaluate --backend llm_routed -
 ## 4. Generate the training data
 
 ```bash
-caffeinate -dims nohup scripts/observer_training_data.sh > data/labels/observer_training.log 2>&1 &
+caffeinate -dims nohup scripts/observer_training_data.sh </dev/null > data/labels/observer_training.log 2>&1 &
 tail -f data/labels/observer_training.log          # "== R0 ... start", "== R0 done", ..., "== all done"
 ```
 
 - `caffeinate` (macOS) keeps the machine awake. Keep Docker Desktop running and the lid open or on power.
+- `</dev/null` is required: with the terminal as stdin, `docker compose` touches the TTY when a run
+  exits and the shell stops the background job (state `T` in `ps`) after the first seed.
 - Per condition (R0 none, R1 `FPV_PAD_BYTES=8192`, R2 R1 plus `FPV_MATCHER_MIN_LATENCY_MS=1000`) the
   script restarts the agents and runs `a2a` train seeds 43 and 44 and validation seed 42 (300 per arm,
   `--continue-rejected`), then `llm_routed` over the seed-42 train labels and the validation labels.
@@ -90,7 +92,22 @@ docker compose run --rm harness python -m fpv.agents.client verify \
 docker compose run --rm harness python -m fpv.agents.observer classify <task_id> --tiers t1 t2
 ```
 
-Through the orchestrator (http://127.0.0.1:8000): "verify with observer, tiers T1+T2, classifier logistic".
+The classifier defaults to `gradient_boosting`; add `--classifiers logistic gradient_boosting` to
+compare both. The demo probe is arm C (an altered image of the claimed finger), so the expected
+prediction is `genuine`.
+
+Through the orchestrator (http://127.0.0.1:8000): "verify with observer, tiers T1+T2" uses
+`gradient_boosting`; "verify with observer, tiers T1+T2, classifier logistic and gradient boosting"
+asks for both.
+
+The observer classifies every requested run from its telemetry alone and is never told the
+pipeline's status. A NOT_ENROLLED or REJECTED_QUALITY run has no match hop, so its prediction
+reflects that traffic pattern, not a comparison: in the training pool NOT_ENROLLED rows are 84
+impostor to 6 genuine and REJECTED_QUALITY rows 135 to 126. The orchestrator says so when it reports
+such a run.
+
+The agents run whatever condition they were last started with. The training script ends in R0
+(no padding, no latency floor), so the demo above measures R0.
 
 ## Known limits
 
@@ -99,5 +116,49 @@ Through the orchestrator (http://127.0.0.1:8000): "verify with observer, tiers T
 - Multi-presentation training runs re-present the same probe image (`--continue-rejected`).
 - The seed-42 train data comes from the earlier ablation run, so it was recorded under an older
   `pipeline_version` than the new runs.
-- Control-mode shift (Requirement 6.7): to be filled in from each `t1`-holding bundle's
-  `manifest.json` (`flip_fraction`, `mean_abs_dp`) after the run.
+- Control-mode shift between training runs and live runs (Requirement 6.7):
+  - (a) A feature row holds only the controller server hop and the stage server hops. The
+    orchestrator's client hop and the LLM latency are outside every feature.
+  - (b) The pipeline, every `t2` and `t3` column and every response size are the same in both modes.
+  - (c) `controller` training runs carry the metadata keys `trial_id` and `warmup` on the controller
+    request and on every stage request. `llm_routed` training runs carry `trial_id` only and are
+    15 bytes smaller per hop. Live orchestrator runs carry neither key, so their
+    `t1__ctrl_req_bytes`, `t1__stage_req_bytes` and six `t1__<skill>_req_bytes_sum` columns sit
+    30 bytes per hop (`,"trial_id":"<16 chars>"`) below the nearest training runs (the `llm_routed`
+    ones). `python -m fpv.agents.client` runs without `--trial-id` (the demo in section 6) also omit
+    `control_mode` on the controller request, so their `t1__ctrl_req_bytes` sits 58 bytes below;
+    the controller adds `control_mode` to the stage requests, so the stage columns sit 30 below.
+    Measured from `data/telemetry/controller.jsonl`: request metadata adds 103 bytes on `controller`
+    hops, 88 on `llm_routed` hops, 58 on orchestrator hops and 30 on client hops. These gaps exist
+    in R0 only: R1 and R2 pad every request to a multiple of 8192 bytes, which absorbs them.
+  - (d) Second and third presentations of one task add 99 bytes (`taskId`, `contextId`) to
+    `t1__ctrl_req_bytes` and set `t2__presentation_no` to 2 or 3. They are in the training pool.
+    Measured over the 94 recorded multi-presentation tasks: every one of the 74 later presentations
+    in R0 is exactly 99 bytes larger. In R1 and R2 the padding to a multiple of 8192 bytes absorbs
+    the 99 bytes, so the delta there is 0.
+  - (e) Lowering the columns of (c) by 30 bytes per hop on all 14,922 pool rows and rescoring with
+    each saved `t1`-holding bundle (`control_mode_shift` in its `manifest.json`):
+
+    | Model_ID | `flip_fraction` | `mean_abs_dp` |
+    |---|---|---|
+    | `logistic-t1-fs1` | 0.0088 | 0.0011 |
+    | `logistic-t1+t2-fs1` | 0.0105 | 0.0015 |
+    | `logistic-t1+t3-fs1` | 0.0004 | 0.0001 |
+    | `logistic-t1+t2+t3-fs1` | 0.0022 | 0.0005 |
+    | `gradient_boosting-t1-fs1` | 0.0023 | 0.0013 |
+    | `gradient_boosting-t1+t2-fs1` | 0.0023 | 0.0013 |
+    | `gradient_boosting-t1+t3-fs1` | 0.0008 | 0.0009 |
+    | `gradient_boosting-t1+t2+t3-fs1` | 0.0008 | 0.0009 |
+
+    At most about 1% of predictions flip, so the 30-byte gap barely moves the live predictions.
+    The 58-byte controller-hop gap of client runs is not measured.
+- `logistic` underfits. Its holdout AUC is 0.56 overall and about 0.71 in R0, against 0.88-0.89
+  and 0.999 for `gradient_boosting`, although `t1__ctrl_resp_bytes` alone reaches AUC 0.95 in R0.
+  The likely cause is the pooled conditions: byte counts sit near 750 in R0 and at exactly 8192 in
+  R1 and R2, so one linear weight per feature cannot resolve the few-byte genuine/impostor
+  difference inside R0. Per-condition models or a condition feature would address it; neither is
+  implemented. This is why `gradient_boosting` is the default.
+- Holdout groups with `presentation_group` `>1` hold 20 validation rows per condition (81 second
+  and 81 third presentations in the whole pool), so their AUCs (for example 0.25 and 0.31) are
+  noise. Read only the `1` groups and the overall AUC. Features that exist only for later
+  presentations (`t3__*_2`, `t3__*_3`) are equally thin.
