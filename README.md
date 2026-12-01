@@ -41,6 +41,9 @@ Every result is a generated report under [data/quality_reports/](data/quality_re
 | Threshold calibration | `calibration/<config_set_id>/calibration.md` | `fpv calibrate` |
 | Attempt-policy characterization | [characterization/summary.md](data/quality_reports/characterization/summary.md) | `scripts/characterize.py` |
 | Side-channel ablations | [side_channel/ablation_report.md](data/quality_reports/side_channel/ablation_report.md) | `scripts/side_channel_ablations.sh` |
+| Observer model AUCs (table and plot) | [observer/report.md](data/quality_reports/observer/report.md) | `python -m fpv.observer report` (models: `python -m fpv.observer train`) |
 | EDA figures and summaries | [EDA/results/](EDA/results/), [EDA/figures/](EDA/figures/) | `EDA/univariate.py`, `EDA/bivariate.py`, `EDA/classbalance.py` |
+
+Observer model checkpoints and manifests: [data/models/observer/fs1/](data/models/observer/fs1/). Run logs: `data/labels/*.log` and `data/labels/ablation_auc.txt`.
 
 How to keep results traceable: [src/fpv/README.md, section 2](src/fpv/README.md#2-build-the-toolchain-image).

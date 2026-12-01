@@ -276,3 +276,11 @@ data/models/
 
 # macOS Finder metadata
 .DS_Store
+# Course submission (results): observer checkpoints and manifests, run logs and the observer AUC report.
+# The per-trial telemetry, labels and feature CSVs in data/labels/ stay ignored (biometric data).
+!data/models/
+!data/labels/
+data/labels/*
+!data/labels/*.log
+!data/labels/ablation_auc.txt
+!data/quality_reports/observer/

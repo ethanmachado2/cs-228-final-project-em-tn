@@ -446,6 +446,64 @@ def classify_run(ctrl: dict[str, Any], stages: Sequence[dict[str, Any]], blobs: 
             "feature_set_version": FEATURE_SET_VERSION, "predictions": predictions}
 
 
+REPORT_CONDITIONS = ("R0", "R1", "R2")
+def _fmt(x: Any) -> str:
+    return "n/a" if x is None else f"{x:.3f}"
+def render_report(manifests: Sequence[dict[str, Any]]) -> str:
+    """Markdown AUC table of the saved Model_Bundles (CV, holdout, holdout per condition, control-mode shift)."""
+    ms = sorted(manifests, key=lambda m: (m["classifier"], TIER_SETS.index(tuple(m["tier_set"]))))
+    versions = sorted({m["pipeline_version"] for m in ms})
+    seeds = sorted({m["seed"] for m in ms})
+    lines = [f"# Observer model AUCs ({FEATURE_SET_VERSION})", "",
+             f"Written by `python -m fpv.observer report` from {len(ms)} `manifest.json` files. "
+             f"Models trained at pipeline_version {', '.join(versions)}, seed {', '.join(map(str, seeds))}, "
+             f"on {ms[0]['composition']['rows']} pool rows from {ms[0]['composition']['n_subjects']} subjects.", "",
+             "CV AUC: subject-grouped stratified 5-fold CV on the whole pool. Holdout AUC: fit on the train split, "
+             "scored on the validation split. Per-condition columns: validation rows with control_mode "
+             "`controller` and presentation_group `1`. Flip fraction: `control_mode_shift` (t1 tier sets only).", "",
+             "| Model_ID | CV AUC | Holdout AUC | " + " | ".join(f"Holdout {c}" for c in REPORT_CONDITIONS)
+             + " | Flip fraction |",
+             "|---|---|---|" + "---|" * len(REPORT_CONDITIONS) + "---|"]
+    for m in ms:
+        by_cond = {g["condition"]: g["auc"] for g in m["holdout_auc"]["groups"]
+                   if g["control_mode"] == "controller" and g["presentation_group"] == "1"}
+        shift = m.get("control_mode_shift")
+        lines.append(f"| `{m['model_id']}` | {_fmt(m['cv_auc'])} | {_fmt(m['holdout_auc']['auc'])} | "
+                     + " | ".join(_fmt(by_cond.get(c)) for c in REPORT_CONDITIONS)
+                     + (f" | {shift['flip_fraction']:.4f} |" if shift else " | - |"))
+    return "\n".join(lines) + "\n\n![CV and holdout AUC per tier set](auc.png)\n"
+def plot_report(manifests: Sequence[dict[str, Any]], path: Path) -> None:
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    names = [tier_set_name(t) for t in TIER_SETS]
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4), sharey=True)
+    for ax, (title, get) in zip(axes, (("CV AUC", lambda m: m["cv_auc"]),
+                                       ("Holdout AUC", lambda m: m["holdout_auc"]["auc"]))):
+        for k, clf in enumerate(CLASSIFIERS):
+            auc = {m["tier_set_name"]: get(m) for m in manifests if m["classifier"] == clf}
+            ax.bar([i + (k - 0.5) * 0.4 for i in range(len(names))],
+                   [auc.get(n) or 0.0 for n in names], width=0.4, label=clf)
+        ax.axhline(0.5, color="grey", linestyle="--", linewidth=0.8)
+        ax.set_xticks(range(len(names)), names, rotation=30)
+        ax.set_title(title)
+        ax.set_ylim(0, 1.1)  # headroom for the legend above the ~0.89 bars
+    axes[0].set_ylabel("ROC AUC (genuine vs impostor)")
+    axes[0].legend(loc="upper center", ncol=2, fontsize=8)
+    fig.tight_layout()
+    fig.savefig(path, dpi=130)
+    plt.close(fig)
+def report(models: Path, out: Path) -> int:
+    manifests = [json.loads(p.read_text(encoding="utf-8"))
+                 for p in sorted((models / FEATURE_SET_VERSION).glob("*/*/manifest.json"))]
+    if not manifests:
+        print(f"error: no manifest.json under {models / FEATURE_SET_VERSION}", file=sys.stderr)
+        return 1
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "report.md").write_text(render_report(manifests), encoding="utf-8")
+    plot_report(manifests, out / "auc.png")
+    print(f"wrote {out / 'report.md'} and {out / 'auc.png'} from {len(manifests)} manifests")
+    return 0
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m fpv.observer")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -454,7 +512,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                    help=f"Training_Input; default: the lines of {INPUTS_FILE}")
     t.add_argument("--seed", type=int, default=0)
     t.add_argument("--out", type=Path, default=Path("data/models/observer"))
+    r = sub.add_parser("report", help="AUC table and plot from the saved Model_Bundle manifests")
+    r.add_argument("--models", type=Path, default=Path("data/models/observer"))
+    r.add_argument("--out", type=Path, default=Path("data/quality_reports/observer"))
     args = ap.parse_args(argv)
+    if args.cmd == "report":
+        return report(args.models, args.out)
     try:
         pairs = [(c, Path(p)) for c, p in args.input] if args.input else read_inputs_file()
         pool = train([read_input(c, p) for c, p in pairs], args.seed, args.out)
